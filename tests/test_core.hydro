@@ -1,0 +1,837 @@
+// tests/test_core.hydro — Comprehensive Round-Trip & Adversarial Test Suite for TEX1
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/hash/crc32c.asm" as crc32c
+import "std/crypto/blake3.asm" as blake3
+import "tex/tex.asm" as tex
+
+export struct TestWorkspace
+    b3_scratch:   [1872]u8
+    comp_scratch: [163840]u8
+    dec_scratch:  [147456]u8
+    enc_buf:      [32768]u8
+    enc_buf2:     [32768]u8
+    unalign_buf:  [32784]u8
+    mip0_src:     [4096]u8
+    mip1_src:     [1024]u8
+    mip2_src:     [256]u8
+    dec_buf:      [4096]u8
+end
+
+region text
+
+    function _ptr_const_add(p: *const u8, off: u64): *const u8
+        return ((p as u64) + off) as *const u8
+    end
+
+    function _ptr_mut_add(p: *u8, off: u64): *u8
+        return ((p as u64) + off) as *u8
+    end
+
+    // Deterministic compressible test pattern (exercises LZ4 & ZSTD match finding).
+    function _fill_pattern(dst: *u8, len: usize, seed: u8)
+        local i: usize = 0
+        while i < len do
+            local v: u8 = ((i & 15) as u8) + seed
+            if (i & 32) ~= 0 then
+                v = v ^ 0x5A
+            end
+            local p: *u8 = _ptr_mut_add(dst, i as u64)
+            p.* = v
+            i = i + 1
+        end
+    end
+
+    // Recompute header_crc32c in-place on a raw buffer's TexHeader.
+    function _recompute_hdr_crc(buf: *u8)
+        local h: tex.TexHeader
+        local tmp: *u8 = smem.copy(&h as *u8, buf as *const u8, sizeof(tex.TexHeader))
+        local p: *const u8 = &h as *const u8
+        local c: u32 = crc32c.update(0, p, 0x78)
+        c = crc32c.update(c, _ptr_const_add(p, 0x7C), 4)
+        h.header_crc32c = c
+        tmp = smem.copy(buf, &h as *const u8, sizeof(tex.TexHeader))
+    end
+
+    // Recompute payload_blake3 + header_crc32c in-place on a mutated buffer.
+    function _recompute_hashes(buf: *u8, b3_scratch: *u8)
+        local h: tex.TexHeader
+        local tmp: *u8 = smem.copy(&h as *u8, buf as *const u8, sizeof(tex.TexHeader))
+        local ctx: *blake3.Blake3Ctx = b3_scratch as *blake3.Blake3Ctx
+        blake3.init(ctx)
+        blake3.update(ctx, _ptr_const_add(buf as *const u8, h.mip_table_off), (h.file_bytes - h.mip_table_off) as usize)
+        blake3.finish(ctx, &h.payload_blake3[0], 32)
+        local p: *const u8 = &h as *const u8
+        local c: u32 = crc32c.update(0, p, 0x78)
+        c = crc32c.update(c, _ptr_const_add(p, 0x7C), 4)
+        h.header_crc32c = c
+        tmp = smem.copy(buf, &h as *const u8, sizeof(tex.TexHeader))
+    end
+
+    // Test 1: Exact overflow-safe mip_layout across formats & dimensions.
+    export function test_mip_layout(): i64
+        local q: tex.TexMipQuery
+        local lay: tex.TexMipLayout
+
+        // BC7 2D 5x5 mip 0 -> 2x2 blocks * 16B = 32 row, 64 slice, 64 total
+        q.pixel_format = tex.TEX_FMT_BC7
+        q.dimension = tex.TEX_DIM_2D
+        q.mip_level = 0
+        q.width = 5
+        q.height = 5
+        q.depth_or_layers = 1
+        if tex.mip_layout(&q, &lay) ~= tex.OK then
+            return 101
+        end
+        if lay.width ~= 5 or lay.height ~= 5 or lay.row_pitch_bytes ~= 32 or lay.slice_pitch_bytes ~= 64 or lay.total_bytes ~= 64 then
+            return 102
+        end
+
+        // BC1 2D 5x5 mip 2 -> 1x1 block * 8B = 8
+        q.pixel_format = tex.TEX_FMT_BC1
+        q.mip_level = 2
+        if tex.mip_layout(&q, &lay) ~= tex.OK then
+            return 103
+        end
+        if lay.width ~= 1 or lay.height ~= 1 or lay.row_pitch_bytes ~= 8 or lay.total_bytes ~= 8 then
+            return 104
+        end
+
+        // ASTC_4X4 2D_ARRAY 16x8 x 4 layers, mip 1 -> 8x4 -> 2x1 blocks * 16B = 32 slice * 4 = 128
+        q.pixel_format = tex.TEX_FMT_ASTC_4X4
+        q.dimension = tex.TEX_DIM_2D_ARRAY
+        q.mip_level = 1
+        q.width = 16
+        q.height = 8
+        q.depth_or_layers = 4
+        if tex.mip_layout(&q, &lay) ~= tex.OK then
+            return 105
+        end
+        if lay.depth_or_layers ~= 4 or lay.row_pitch_bytes ~= 32 or lay.slice_pitch_bytes ~= 32 or lay.total_bytes ~= 128 then
+            return 106
+        end
+
+        // RGBA16F 3D 8x8x8 mip 2 -> 2x2x2 * 8B = 16 row, 32 slice, 64 total
+        q.pixel_format = tex.TEX_FMT_RGBA16F
+        q.dimension = tex.TEX_DIM_3D
+        q.mip_level = 2
+        q.width = 8
+        q.height = 8
+        q.depth_or_layers = 8
+        if tex.mip_layout(&q, &lay) ~= tex.OK then
+            return 107
+        end
+        if lay.width ~= 2 or lay.height ~= 2 or lay.depth_or_layers ~= 2 or lay.row_pitch_bytes ~= 16 or lay.slice_pitch_bytes ~= 32 or lay.total_bytes ~= 64 then
+            return 108
+        end
+
+        // Overflow protection: huge RGBA16F dims must return ERR_INVAL
+        q.pixel_format = tex.TEX_FMT_RGBA16F
+        q.dimension = tex.TEX_DIM_2D
+        q.mip_level = 0
+        q.width = 0x40000000
+        q.height = 4
+        q.depth_or_layers = 1
+        if tex.mip_layout(&q, &lay) ~= tex.ERR_INVAL then
+            return 109
+        end
+
+        return 0
+    end
+
+    // Test 2: Round-trip BC7 sRGB 2D 3-mip chain (ZSTD + LZ4 + NONE) + Page-0 open + determinism.
+    export function test_bc7_srgb_roundtrip(ws: *TestWorkspace): i64
+        _fill_pattern(&ws.mip0_src[0], 256, 0x11)
+        _fill_pattern(&ws.mip1_src[0], 64, 0x22)
+        _fill_pattern(&ws.mip2_src[0], 16, 0x33)
+
+        local opts: tex.TexEncodeOpts
+        local tmp: *u8 = smem.zero(&opts as *u8, sizeof(tex.TexEncodeOpts))
+        opts.pixel_format = tex.TEX_FMT_BC7
+        opts.dimension = tex.TEX_DIM_2D
+        opts.color_space = tex.TEX_CS_SRGB
+        opts.mip_count = 3
+        opts.tail_mip_count = 2
+        opts.wrap_u = tex.TEX_WRAP_REPEAT
+        opts.wrap_v = tex.TEX_WRAP_MIRROR
+        opts.wrap_w = tex.TEX_WRAP_CLAMP_EDGE
+        opts.max_aniso = 8
+        opts.page_shift = 12
+        opts.flags = tex.TEX_F_TAIL_STREAMABLE | tex.TEX_F_PREMULTIPLIED_ALPHA
+        opts.width = 16
+        opts.height = 16
+        opts.depth_or_layers = 1
+        opts.avg_color_linear[0] = 0x3F000000 // 0.5f
+        opts.avg_color_linear[1] = 0x3E800000 // 0.25f
+        opts.avg_color_linear[2] = 0x3E000000 // 0.125f
+        opts.avg_color_linear[3] = 0x3F800000 // 1.0f
+        opts.frame_rate_hz = 0
+        opts.source_kind = 0
+
+        local mips: [3]tex.TexMipInput
+        tmp = smem.zero(&mips[0] as *u8, 3 * sizeof(tex.TexMipInput))
+        mips[0].data = &ws.mip0_src[0]
+        mips[0].len = 256
+        mips[0].compression = tex.TEX_COMP_ZSTD
+        mips[1].data = &ws.mip1_src[0]
+        mips[1].len = 64
+        mips[1].compression = tex.TEX_COMP_LZ4
+        mips[2].data = &ws.mip2_src[0]
+        mips[2].len = 16
+        mips[2].compression = tex.TEX_COMP_NONE
+
+        local out_len: usize = 0
+        local req: tex.TexEncodeReq
+        req.opts = &opts
+        req.mips = &mips[0]
+        req.dst = &ws.enc_buf[0]
+        req.dst_cap = 32768
+        req.b3_scratch = &ws.b3_scratch[0]
+        req.comp_scratch = &ws.comp_scratch[0]
+        req.comp_cap = 163840
+        req.out_bytes = &out_len
+
+        if tex.encode(&req) ~= tex.OK then
+            return 201
+        end
+
+        // Determinism check: encode again into enc_buf2
+        local out_len2: usize = 0
+        req.dst = &ws.enc_buf2[0]
+        req.out_bytes = &out_len2
+        if tex.encode(&req) ~= tex.OK then
+            return 202
+        end
+        if out_len ~= out_len2 or not smem.eq(&ws.enc_buf[0], &ws.enc_buf2[0], out_len) then
+            return 203
+        end
+
+        // Full validate
+        if tex.validate(&ws.enc_buf[0], out_len, &ws.b3_scratch[0]) ~= tex.OK then
+            return 204
+        end
+
+        // Page-0 only open_header (len == 128)
+        local hdr: tex.TexHeader
+        if tex.open_header(&ws.enc_buf[0], 128, &hdr) ~= tex.OK then
+            return 205
+        end
+        if hdr.mip_table_off ~= 4096 or hdr.mip_count ~= 3 or hdr.tail_mip_count ~= 2 then
+            return 206
+        end
+
+        // Out-of-range mip returns ERR_NOENT
+        local desc: tex.TexMipDesc
+        if tex.get_mip_desc(&ws.enc_buf[0], out_len, &hdr, 3, &desc) ~= tex.ERR_NOENT then
+            return 207
+        end
+
+        // Decode & verify mip 2 (NONE)
+        if tex.get_mip_desc(&ws.enc_buf[0], out_len, &hdr, 2, &desc) ~= tex.OK then
+            return 208
+        end
+        if desc.compression ~= tex.TEX_COMP_NONE or desc.uncompressed_bytes ~= 16 then
+            return 209
+        end
+        if tex.decode_mip(&ws.enc_buf[0], out_len, &desc, &ws.dec_buf[0], 4096, &ws.dec_scratch[0]) ~= tex.OK then
+            return 210
+        end
+        if not smem.eq(&ws.dec_buf[0], &ws.mip2_src[0], 16) then
+            return 211
+        end
+
+        // Decode & verify mip 1 (LZ4)
+        if tex.get_mip_desc(&ws.enc_buf[0], out_len, &hdr, 1, &desc) ~= tex.OK then
+            return 212
+        end
+        if desc.compression ~= tex.TEX_COMP_LZ4 or desc.uncompressed_bytes ~= 64 then
+            return 213
+        end
+        if tex.decode_mip(&ws.enc_buf[0], out_len, &desc, &ws.dec_buf[0], 4096, &ws.dec_scratch[0]) ~= tex.OK then
+            return 214
+        end
+        if not smem.eq(&ws.dec_buf[0], &ws.mip1_src[0], 64) then
+            return 215
+        end
+
+        // Decode & verify mip 0 (ZSTD)
+        if tex.get_mip_desc(&ws.enc_buf[0], out_len, &hdr, 0, &desc) ~= tex.OK then
+            return 216
+        end
+        if desc.compression ~= tex.TEX_COMP_ZSTD or desc.uncompressed_bytes ~= 256 then
+            return 217
+        end
+        if tex.decode_mip(&ws.enc_buf[0], out_len, &desc, &ws.dec_buf[0], 4096, &ws.dec_scratch[0]) ~= tex.OK then
+            return 218
+        end
+        if not smem.eq(&ws.dec_buf[0], &ws.mip0_src[0], 256) then
+            return 219
+        end
+
+        return 0
+    end
+
+    // Test 3: BC5 linear normal map with default page_shift=14 (16 KiB Page 0).
+    export function test_bc5_normal_roundtrip(ws: *TestWorkspace): i64
+        _fill_pattern(&ws.mip0_src[0], 256, 0x44)
+
+        local opts: tex.TexEncodeOpts
+        local tmp: *u8 = smem.zero(&opts as *u8, sizeof(tex.TexEncodeOpts))
+        opts.pixel_format = tex.TEX_FMT_BC5
+        opts.dimension = tex.TEX_DIM_2D
+        opts.color_space = tex.TEX_CS_LINEAR
+        opts.mip_count = 1
+        opts.tail_mip_count = 1
+        opts.page_shift = 0 // default -> 14 (16384 B)
+        opts.flags = tex.TEX_F_NORMAL_DERIVE_Z | tex.TEX_F_TAIL_STREAMABLE
+        opts.width = 16
+        opts.height = 16
+        opts.depth_or_layers = 1
+        opts.avg_color_linear[0] = 0x3F000000
+        opts.avg_color_linear[1] = 0x3F000000
+        opts.avg_color_linear[2] = 0x3F800000
+        opts.avg_color_linear[3] = 0x3F800000
+
+        local mips: [1]tex.TexMipInput
+        tmp = smem.zero(&mips[0] as *u8, sizeof(tex.TexMipInput))
+        mips[0].data = &ws.mip0_src[0]
+        mips[0].len = 256
+        mips[0].compression = tex.TEX_COMP_LZ4
+
+        local out_len: usize = 0
+        local req: tex.TexEncodeReq
+        req.opts = &opts
+        req.mips = &mips[0]
+        req.dst = &ws.enc_buf[0]
+        req.dst_cap = 32768
+        req.b3_scratch = &ws.b3_scratch[0]
+        req.comp_scratch = &ws.comp_scratch[0]
+        req.comp_cap = 163840
+        req.out_bytes = &out_len
+
+        if tex.encode(&req) ~= tex.OK then
+            return 301
+        end
+        if tex.validate(&ws.enc_buf[0], out_len, &ws.b3_scratch[0]) ~= tex.OK then
+            return 302
+        end
+
+        local hdr: tex.TexHeader
+        if tex.open_header(&ws.enc_buf[0], out_len, &hdr) ~= tex.OK then
+            return 303
+        end
+        if hdr.page_shift ~= 14 or hdr.mip_table_off ~= 16384 or hdr.max_aniso ~= 8 then
+            return 304
+        end
+
+        local desc: tex.TexMipDesc
+        if tex.get_mip_desc(&ws.enc_buf[0], out_len, &hdr, 0, &desc) ~= tex.OK then
+            return 305
+        end
+        if tex.decode_mip(&ws.enc_buf[0], out_len, &desc, &ws.dec_buf[0], 4096, nil) ~= tex.OK then
+            return 306
+        end
+        if not smem.eq(&ws.dec_buf[0], &ws.mip0_src[0], 256) then
+            return 307
+        end
+        return 0
+    end
+
+    // Test 4: CUBEMAP (6 faces) round-trip.
+    export function test_cubemap_roundtrip(ws: *TestWorkspace): i64
+        // BC1 8x8 x 6 faces: mip0 = (2*2*8)*6 = 192 B; mip1 (4x4) = (1*1*8)*6 = 48 B
+        _fill_pattern(&ws.mip0_src[0], 192, 0x55)
+        _fill_pattern(&ws.mip1_src[0], 48, 0x66)
+
+        local opts: tex.TexEncodeOpts
+        local tmp: *u8 = smem.zero(&opts as *u8, sizeof(tex.TexEncodeOpts))
+        opts.pixel_format = tex.TEX_FMT_BC1
+        opts.dimension = tex.TEX_DIM_CUBEMAP
+        opts.color_space = tex.TEX_CS_SRGB
+        opts.mip_count = 2
+        opts.tail_mip_count = 1
+        opts.wrap_u = tex.TEX_WRAP_CLAMP_EDGE
+        opts.wrap_v = tex.TEX_WRAP_CLAMP_EDGE
+        opts.wrap_w = tex.TEX_WRAP_CLAMP_EDGE
+        opts.max_aniso = 4
+        opts.page_shift = 12
+        opts.width = 8
+        opts.height = 8
+        opts.depth_or_layers = 6
+
+        local mips: [2]tex.TexMipInput
+        tmp = smem.zero(&mips[0] as *u8, 2 * sizeof(tex.TexMipInput))
+        mips[0].data = &ws.mip0_src[0]
+        mips[0].len = 192
+        mips[0].compression = tex.TEX_COMP_LZ4
+        mips[1].data = &ws.mip1_src[0]
+        mips[1].len = 48
+        mips[1].compression = tex.TEX_COMP_NONE
+
+        local out_len: usize = 0
+        local req: tex.TexEncodeReq
+        req.opts = &opts
+        req.mips = &mips[0]
+        req.dst = &ws.enc_buf[0]
+        req.dst_cap = 32768
+        req.b3_scratch = &ws.b3_scratch[0]
+        req.comp_scratch = &ws.comp_scratch[0]
+        req.comp_cap = 163840
+        req.out_bytes = &out_len
+
+        if tex.encode(&req) ~= tex.OK then
+            return 401
+        end
+        if tex.validate(&ws.enc_buf[0], out_len, &ws.b3_scratch[0]) ~= tex.OK then
+            return 402
+        end
+
+        local hdr: tex.TexHeader
+        if tex.open_header(&ws.enc_buf[0], out_len, &hdr) ~= tex.OK then
+            return 403
+        end
+
+        local desc: tex.TexMipDesc
+        if tex.get_mip_desc(&ws.enc_buf[0], out_len, &hdr, 0, &desc) ~= tex.OK then
+            return 404
+        end
+        if desc.slice_pitch_bytes ~= 32 or desc.uncompressed_bytes ~= 192 then
+            return 405
+        end
+        if tex.decode_mip(&ws.enc_buf[0], out_len, &desc, &ws.dec_buf[0], 4096, nil) ~= tex.OK then
+            return 406
+        end
+        if not smem.eq(&ws.dec_buf[0], &ws.mip0_src[0], 192) then
+            return 407
+        end
+
+        if tex.get_mip_desc(&ws.enc_buf[0], out_len, &hdr, 1, &desc) ~= tex.OK then
+            return 408
+        end
+        if desc.slice_pitch_bytes ~= 8 or desc.uncompressed_bytes ~= 48 then
+            return 409
+        end
+        if tex.decode_mip(&ws.enc_buf[0], out_len, &desc, &ws.dec_buf[0], 4096, nil) ~= tex.OK then
+            return 410
+        end
+        if not smem.eq(&ws.dec_buf[0], &ws.mip1_src[0], 48) then
+            return 411
+        end
+
+        return 0
+    end
+
+    // Test 5: 3D volume (depth >> m) round-trip + unaligned +3 byte buffer parse.
+    export function test_3d_and_unaligned(ws: *TestWorkspace): i64
+        // RGBA8 3D 8x8x4: mip0=1024 B (depth 4), mip1=128 B (depth 2), mip2=16 B (depth 1)
+        _fill_pattern(&ws.mip0_src[0], 1024, 0x77)
+        _fill_pattern(&ws.mip1_src[0], 128, 0x88)
+        _fill_pattern(&ws.mip2_src[0], 16, 0x99)
+
+        local opts: tex.TexEncodeOpts
+        local tmp: *u8 = smem.zero(&opts as *u8, sizeof(tex.TexEncodeOpts))
+        opts.pixel_format = tex.TEX_FMT_RGBA8
+        opts.dimension = tex.TEX_DIM_3D
+        opts.color_space = tex.TEX_CS_LINEAR
+        opts.mip_count = 3
+        opts.tail_mip_count = 2
+        opts.page_shift = 12
+        opts.max_aniso = 1
+        opts.width = 8
+        opts.height = 8
+        opts.depth_or_layers = 4
+
+        local mips: [3]tex.TexMipInput
+        tmp = smem.zero(&mips[0] as *u8, 3 * sizeof(tex.TexMipInput))
+        mips[0].data = &ws.mip0_src[0]
+        mips[0].len = 1024
+        mips[0].compression = tex.TEX_COMP_ZSTD
+        mips[1].data = &ws.mip1_src[0]
+        mips[1].len = 128
+        mips[1].compression = tex.TEX_COMP_LZ4
+        mips[2].data = &ws.mip2_src[0]
+        mips[2].len = 16
+        mips[2].compression = tex.TEX_COMP_NONE
+
+        local out_len: usize = 0
+        local req: tex.TexEncodeReq
+        req.opts = &opts
+        req.mips = &mips[0]
+        req.dst = &ws.enc_buf[0]
+        req.dst_cap = 32768
+        req.b3_scratch = &ws.b3_scratch[0]
+        req.comp_scratch = &ws.comp_scratch[0]
+        req.comp_cap = 163840
+        req.out_bytes = &out_len
+
+        if tex.encode(&req) ~= tex.OK then
+            return 501
+        end
+
+        // Copy to +3 byte unaligned address and parse/validate/decode directly!
+        local unaligned: *u8 = _ptr_mut_add(&ws.unalign_buf[0], 3)
+        tmp = smem.copy(unaligned, &ws.enc_buf[0], out_len)
+
+        if tex.validate(unaligned as *const u8, out_len, &ws.b3_scratch[0]) ~= tex.OK then
+            return 502
+        end
+
+        local hdr: tex.TexHeader
+        if tex.open_header(unaligned as *const u8, out_len, &hdr) ~= tex.OK then
+            return 503
+        end
+
+        local desc: tex.TexMipDesc
+        if tex.get_mip_desc(unaligned as *const u8, out_len, &hdr, 0, &desc) ~= tex.OK then
+            return 504
+        end
+        if desc.uncompressed_bytes ~= 1024 then
+            return 505
+        end
+        if tex.decode_mip(unaligned as *const u8, out_len, &desc, &ws.dec_buf[0], 4096, &ws.dec_scratch[0]) ~= tex.OK then
+            return 506
+        end
+        if not smem.eq(&ws.dec_buf[0], &ws.mip0_src[0], 1024) then
+            return 507
+        end
+
+        if tex.get_mip_desc(unaligned as *const u8, out_len, &hdr, 1, &desc) ~= tex.OK then
+            return 508
+        end
+        if desc.uncompressed_bytes ~= 128 then
+            return 509
+        end
+        if tex.decode_mip(unaligned as *const u8, out_len, &desc, &ws.dec_buf[0], 4096, &ws.dec_scratch[0]) ~= tex.OK then
+            return 510
+        end
+        if not smem.eq(&ws.dec_buf[0], &ws.mip1_src[0], 128) then
+            return 511
+        end
+
+        if tex.get_mip_desc(unaligned as *const u8, out_len, &hdr, 2, &desc) ~= tex.OK then
+            return 512
+        end
+        if desc.uncompressed_bytes ~= 16 then
+            return 513
+        end
+        if tex.decode_mip(unaligned as *const u8, out_len, &desc, &ws.dec_buf[0], 4096, &ws.dec_scratch[0]) ~= tex.OK then
+            return 514
+        end
+        if not smem.eq(&ws.dec_buf[0], &ws.mip2_src[0], 16) then
+            return 515
+        end
+
+        return 0
+    end
+
+    // Test 6: Full negative adversarial matrix.
+    export function test_adversarial_matrix(ws: *TestWorkspace): i64
+        // Build a valid 2-mip 8x8 BC7 baseline into enc_buf
+        _fill_pattern(&ws.mip0_src[0], 64, 0xA1)
+        _fill_pattern(&ws.mip1_src[0], 16, 0xB2)
+
+        local opts: tex.TexEncodeOpts
+        local tmp: *u8 = smem.zero(&opts as *u8, sizeof(tex.TexEncodeOpts))
+        opts.pixel_format = tex.TEX_FMT_BC7
+        opts.dimension = tex.TEX_DIM_2D
+        opts.color_space = tex.TEX_CS_SRGB
+        opts.mip_count = 2
+        opts.tail_mip_count = 1
+        opts.page_shift = 12
+        opts.max_aniso = 8
+        opts.width = 8
+        opts.height = 8
+        opts.depth_or_layers = 1
+
+        local mips: [2]tex.TexMipInput
+        tmp = smem.zero(&mips[0] as *u8, 2 * sizeof(tex.TexMipInput))
+        mips[0].data = &ws.mip0_src[0]
+        mips[0].len = 64
+        mips[0].compression = tex.TEX_COMP_NONE
+        mips[1].data = &ws.mip1_src[0]
+        mips[1].len = 16
+        mips[1].compression = tex.TEX_COMP_NONE
+
+        local out_len: usize = 0
+        local req: tex.TexEncodeReq
+        req.opts = &opts
+        req.mips = &mips[0]
+        req.dst = &ws.enc_buf[0]
+        req.dst_cap = 32768
+        req.b3_scratch = &ws.b3_scratch[0]
+        req.comp_scratch = nil
+        req.comp_cap = 0
+        req.out_bytes = &out_len
+
+        if tex.encode(&req) ~= tex.OK then
+            return 600
+        end
+
+        // 601: Encode rejects BC6H_UF16 + SRGB
+        opts.pixel_format = tex.TEX_FMT_BC6H_UF16
+        opts.color_space = tex.TEX_CS_SRGB
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 601
+        end
+
+        // 602: Encode rejects BC4/BC5/RGBA16F/RGBA8_SNORM + SRGB
+        opts.pixel_format = tex.TEX_FMT_BC4
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 602
+        end
+        opts.pixel_format = tex.TEX_FMT_BC5
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 603
+        end
+        opts.pixel_format = tex.TEX_FMT_RGBA16F
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 604
+        end
+        opts.pixel_format = tex.TEX_FMT_RGBA8_SNORM
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 605
+        end
+
+        // 606: Encode rejects 5-layer cubemap
+        opts.pixel_format = tex.TEX_FMT_BC7
+        opts.dimension = tex.TEX_DIM_CUBEMAP
+        opts.depth_or_layers = 5
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 606
+        end
+
+        // 607: Encode rejects wrap_u = 4
+        opts.dimension = tex.TEX_DIM_2D
+        opts.depth_or_layers = 1
+        opts.wrap_u = 4
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 607
+        end
+
+        // 608: Encode rejects NaN / Inf in avg_color_linear
+        opts.wrap_u = 0
+        opts.avg_color_linear[0] = 0x7FC00000 // NaN
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 608
+        end
+        opts.avg_color_linear[0] = 0x7F800000 // +Inf
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 609
+        end
+        opts.avg_color_linear[0] = 0xFF800000 // -Inf
+        if tex.encode(&req) ~= tex.ERR_INVAL then
+            return 610
+        end
+
+        // 611: Encode with dst_cap too small -> ERR_NOSPC
+        opts.avg_color_linear[0] = 0
+        req.dst_cap = 256
+        if tex.encode(&req) ~= tex.ERR_NOSPC then
+            return 611
+        end
+        req.dst_cap = 32768
+
+        // Re-encode clean baseline into enc_buf
+        if tex.encode(&req) ~= tex.OK then
+            return 612
+        end
+
+        local hdr: tex.TexHeader
+        local mut: *u8 = &ws.enc_buf2[0]
+
+        // 613: Wire mutation — BC6H_UF16 + SRGB with valid CRC -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        hdr.pixel_format = tex.TEX_FMT_BC6H_UF16
+        hdr.color_space = tex.TEX_CS_SRGB
+        tmp = smem.copy(mut, &hdr as *const u8, sizeof(tex.TexHeader))
+        _recompute_hdr_crc(mut)
+        if tex.validate(mut as *const u8, out_len, &ws.b3_scratch[0]) ~= tex.ERR_INVAL then
+            return 613
+        end
+
+        // 614: Wire mutation — 5-layer cubemap with valid CRC -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        hdr.dimension = tex.TEX_DIM_CUBEMAP
+        hdr.depth_or_layers = 5
+        tmp = smem.copy(mut, &hdr as *const u8, sizeof(tex.TexHeader))
+        _recompute_hdr_crc(mut)
+        if tex.open_header(mut as *const u8, out_len, &hdr) ~= tex.ERR_INVAL then
+            return 614
+        end
+
+        // 615: Wire mutation — wrap_u = 4 with valid CRC -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        hdr.wrap_u = 4
+        tmp = smem.copy(mut, &hdr as *const u8, sizeof(tex.TexHeader))
+        _recompute_hdr_crc(mut)
+        if tex.open_header(mut as *const u8, out_len, &hdr) ~= tex.ERR_INVAL then
+            return 615
+        end
+
+        // 616: Wire mutation — NaN avg_color_linear with valid CRC -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        hdr.avg_color_linear[2] = 0x7FC00001
+        tmp = smem.copy(mut, &hdr as *const u8, sizeof(tex.TexHeader))
+        _recompute_hdr_crc(mut)
+        if tex.open_header(mut as *const u8, out_len, &hdr) ~= tex.ERR_INVAL then
+            return 616
+        end
+
+        // 617: Wire mutation — Inf avg_color_linear with valid CRC -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        hdr.avg_color_linear[1] = 0x7F800000
+        tmp = smem.copy(mut, &hdr as *const u8, sizeof(tex.TexHeader))
+        _recompute_hdr_crc(mut)
+        if tex.open_header(mut as *const u8, out_len, &hdr) ~= tex.ERR_INVAL then
+            return 617
+        end
+
+        // 618: Wire mutation — unknown flag bit (1 << 5) with valid CRC -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        hdr.flags = 32
+        tmp = smem.copy(mut, &hdr as *const u8, sizeof(tex.TexHeader))
+        _recompute_hdr_crc(mut)
+        if tex.open_header(mut as *const u8, out_len, &hdr) ~= tex.ERR_INVAL then
+            return 618
+        end
+
+        // 619: Wire mutation — non-zero reserved0 -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        local res_p: *u8 = _ptr_mut_add(mut, 0x7E)
+        res_p.* = 1
+        _recompute_hdr_crc(mut)
+        if tex.open_header(mut as *const u8, out_len, &hdr) ~= tex.ERR_INVAL then
+            return 619
+        end
+
+        // 620: Wire mutation — non-tail-first order (swap table[0] and table[1]) -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        local d0: tex.TexMipDesc
+        local d1: tex.TexMipDesc
+        local t0_p: *u8 = _ptr_mut_add(mut, hdr.mip_table_off)
+        local t1_p: *u8 = _ptr_mut_add(mut, hdr.mip_table_off + 32)
+        tmp = smem.copy(&d0 as *u8, t0_p as *const u8, sizeof(tex.TexMipDesc))
+        tmp = smem.copy(&d1 as *u8, t1_p as *const u8, sizeof(tex.TexMipDesc))
+        tmp = smem.copy(t0_p, &d1 as *const u8, sizeof(tex.TexMipDesc))
+        tmp = smem.copy(t1_p, &d0 as *const u8, sizeof(tex.TexMipDesc))
+        _recompute_hashes(mut, &ws.b3_scratch[0])
+        if tex.validate(mut as *const u8, out_len, &ws.b3_scratch[0]) ~= tex.ERR_INVAL then
+            return 620
+        end
+
+        // 621: Wire mutation — unaligned data_off (offset + 4) -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        t0_p = _ptr_mut_add(mut, hdr.mip_table_off)
+        tmp = smem.copy(&d0 as *u8, t0_p as *const u8, sizeof(tex.TexMipDesc))
+        d0.data_off = d0.data_off + 4
+        tmp = smem.copy(t0_p, &d0 as *const u8, sizeof(tex.TexMipDesc))
+        _recompute_hashes(mut, &ws.b3_scratch[0])
+        if tex.validate(mut as *const u8, out_len, &ws.b3_scratch[0]) ~= tex.ERR_INVAL then
+            return 621
+        end
+
+        // 622: 1-bit flip in header_crc32c -> ERR_CORRUPT
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        local crc_p: *u8 = _ptr_mut_add(mut, 0x78)
+        crc_p.* = crc_p.* ^ 1
+        if tex.open_header(mut as *const u8, out_len, &hdr) ~= tex.ERR_CORRUPT then
+            return 622
+        end
+
+        // 623: 1-bit flip in payload_blake3 (with valid header CRC) -> ERR_CORRUPT
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        local b3_p: *u8 = _ptr_mut_add(mut, 0x58)
+        b3_p.* = b3_p.* ^ 1
+        _recompute_hdr_crc(mut)
+        if tex.validate(mut as *const u8, out_len, &ws.b3_scratch[0]) ~= tex.ERR_CORRUPT then
+            return 623
+        end
+
+        // 624: 1-bit flip in mip_crc32c (with valid BLAKE3 & header CRC) -> validate & decode_mip return ERR_CORRUPT
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        t0_p = _ptr_mut_add(mut, hdr.mip_table_off)
+        tmp = smem.copy(&d0 as *u8, t0_p as *const u8, sizeof(tex.TexMipDesc))
+        d0.mip_crc32c = d0.mip_crc32c ^ 1
+        tmp = smem.copy(t0_p, &d0 as *const u8, sizeof(tex.TexMipDesc))
+        _recompute_hashes(mut, &ws.b3_scratch[0])
+        if tex.validate(mut as *const u8, out_len, &ws.b3_scratch[0]) ~= tex.ERR_CORRUPT then
+            return 624
+        end
+        if tex.decode_mip(mut as *const u8, out_len, &d0, &ws.dec_buf[0], 4096, nil) ~= tex.ERR_CORRUPT then
+            return 625
+        end
+
+        // 626: Truncated buffer -> ERR_CORRUPT
+        if tex.open_header(&ws.enc_buf[0], 127, &hdr) ~= tex.ERR_CORRUPT then
+            return 626
+        end
+        if tex.validate(&ws.enc_buf[0], out_len - 1, &ws.b3_scratch[0]) ~= tex.ERR_CORRUPT then
+            return 627
+        end
+
+        // 628: Overflowing span (stored_bytes = 0xFFFFFFFF) -> ERR_CORRUPT
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        t0_p = _ptr_mut_add(mut, hdr.mip_table_off)
+        tmp = smem.copy(&d0 as *u8, t0_p as *const u8, sizeof(tex.TexMipDesc))
+        d0.stored_bytes = 0xFFFFFFFF
+        tmp = smem.copy(t0_p, &d0 as *const u8, sizeof(tex.TexMipDesc))
+        _recompute_hashes(mut, &ws.b3_scratch[0])
+        if tex.validate(mut as *const u8, out_len, &ws.b3_scratch[0]) ~= tex.ERR_CORRUPT then
+            return 628
+        end
+
+        // 629: decode_mip with insufficient dst_cap -> ERR_NOSPC
+        if tex.open_header(&ws.enc_buf[0], out_len, &hdr) ~= tex.OK then
+            return 629
+        end
+        if tex.get_mip_desc(&ws.enc_buf[0], out_len, &hdr, 0, &d0) ~= tex.OK then
+            return 630
+        end
+        if tex.decode_mip(&ws.enc_buf[0], out_len, &d0, &ws.dec_buf[0], 63, nil) ~= tex.ERR_NOSPC then
+            return 631
+        end
+
+        return 0
+    end
+
+    export function run_all_tests(ws: *TestWorkspace): i64
+        local rc: i64 = test_mip_layout()
+        if rc ~= 0 then
+            return rc
+        end
+        rc = test_bc7_srgb_roundtrip(ws)
+        if rc ~= 0 then
+            return rc
+        end
+        rc = test_bc5_normal_roundtrip(ws)
+        if rc ~= 0 then
+            return rc
+        end
+        rc = test_cubemap_roundtrip(ws)
+        if rc ~= 0 then
+            return rc
+        end
+        rc = test_3d_and_unaligned(ws)
+        if rc ~= 0 then
+            return rc
+        end
+        rc = test_adversarial_matrix(ws)
+        if rc ~= 0 then
+            return rc
+        end
+        return 0
+    end
+
+end

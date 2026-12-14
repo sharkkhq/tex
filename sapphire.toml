@@ -1,0 +1,3 @@
+# tex — TEX1 Tail-First Streamable GPU Texture Container
+[packages]
+tex = "tex"

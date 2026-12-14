@@ -1,0 +1,925 @@
+// src/tex.hydro — TEX1 Tail-First Streamable GPU Texture Container
+// Freestanding dual-arch (x86-64 + AArch64), zero heap, zero OS dependencies.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/hash/crc32c.asm" as crc32c
+import "std/crypto/blake3.asm" as blake3
+import "std/compress/lz4.asm" as lz4
+import "std/compress/zstd.asm" as zstd
+
+// ---- Magic, Version & Universal Error Codes ----
+
+export const TEX1_MAGIC:   u32 = 0x31584554 // "TEX1" little-endian
+export const TEX1_VERSION: u16 = 1
+
+export const OK:          i64 = 0
+export const ERR_INVAL:   i64 = -1
+export const ERR_CORRUPT: i64 = -2
+export const ERR_NOSPC:   i64 = -3
+export const ERR_NOENT:   i64 = -4
+
+// ---- Pixel Formats (1..11) ----
+
+export const TEX_FMT_BC1:         u16 = 1   // 8 B / 4x4 block  — sRGB or Linear
+export const TEX_FMT_BC2:         u16 = 2   // 16 B / 4x4 block — sRGB or Linear
+export const TEX_FMT_BC3:         u16 = 3   // 16 B / 4x4 block — sRGB or Linear
+export const TEX_FMT_BC4:         u16 = 4   // 8 B / 4x4 block  — LINEAR ONLY
+export const TEX_FMT_BC5:         u16 = 5   // 16 B / 4x4 block — LINEAR ONLY
+export const TEX_FMT_BC6H_UF16:   u16 = 6   // 16 B / 4x4 block — LINEAR ONLY
+export const TEX_FMT_BC7:         u16 = 7   // 16 B / 4x4 block — sRGB or Linear
+export const TEX_FMT_ASTC_4X4:    u16 = 8   // 16 B / 4x4 block — sRGB or Linear
+export const TEX_FMT_RGBA8:       u16 = 9   // 4 B / texel      — sRGB or Linear
+export const TEX_FMT_RGBA16F:     u16 = 10  // 8 B / texel      — LINEAR ONLY
+export const TEX_FMT_RGBA8_SNORM: u16 = 11  // 4 B / texel      — LINEAR ONLY
+
+// ---- Dimensions (1..4) ----
+
+export const TEX_DIM_2D:       u8 = 1
+export const TEX_DIM_2D_ARRAY: u8 = 2
+export const TEX_DIM_CUBEMAP:  u8 = 3
+export const TEX_DIM_3D:       u8 = 4
+
+// ---- Color Spaces (0..1) ----
+
+export const TEX_CS_LINEAR: u8 = 0
+export const TEX_CS_SRGB:   u8 = 1
+
+// ---- Wrap Modes (0..3) ----
+
+export const TEX_WRAP_REPEAT:       u8 = 0
+export const TEX_WRAP_MIRROR:       u8 = 1
+export const TEX_WRAP_CLAMP_EDGE:   u8 = 2
+export const TEX_WRAP_CLAMP_BORDER: u8 = 3
+
+// ---- Compression Modes (0..2) ----
+
+export const TEX_COMP_NONE: u8 = 0
+export const TEX_COMP_LZ4:  u8 = 1
+export const TEX_COMP_ZSTD: u8 = 2
+
+// ---- Header Flags (unknown bits > 0x001F -> ERR_INVAL) ----
+
+export const TEX_F_PREMULTIPLIED_ALPHA: u32 = 1
+export const TEX_F_NORMAL_DERIVE_Z:     u32 = 2
+export const TEX_F_ANIMATED_LOOP:       u32 = 4
+export const TEX_F_LUT_1D_ROW:          u32 = 8
+export const TEX_F_TAIL_STREAMABLE:     u32 = 16
+export const TEX_F_KNOWN_MASK:          u32 = 0x0000001F
+
+// ---- Container Geometry & Scratch Sizes ----
+
+export const TEX_PAGE_SHIFT_MIN:     u8 = 12
+export const TEX_PAGE_SHIFT_DEFAULT: u8 = 14
+export const TEX_PAGE_SHIFT_MAX:     u8 = 16
+export const TEX_MAX_MIPS:           u8 = 16
+export const TEX_MAX_ANISO:          u8 = 16
+export const TEX_PAYLOAD_ALIGN:      u64 = 64
+
+export const TEX_BLAKE3_SCRATCH_BYTES:   usize = 1872
+export const TEX_LZ4_SCRATCH_BYTES:      usize = 4096
+export const TEX_ZSTD_DEC_SCRATCH_BYTES: usize = 147456
+export const TEX_ZSTD_ENC_SCRATCH_BYTES: usize = 163840
+
+// ---- Binary Format Structs ----
+
+export struct TexHeader
+    magic:            u32       // +0x00: TEX1_MAGIC (0x31584554 = "TEX1")
+    format_version:   u16       // +0x04: TEX1_VERSION (1)
+    pixel_format:     u16       // +0x06: TEX_FMT_* (1..11)
+    flags:            u32       // +0x08: TEX_F_* (unknown bits -> ERR_INVAL)
+    width:            u32       // +0x0C: Mip 0 width (> 0)
+    height:           u32       // +0x10: Mip 0 height (> 0)
+    depth_or_layers:  u32       // +0x14: 1 (2D), 6*N (Cube), N (2D_ARRAY / 3D)
+    dimension:        u8        // +0x18: TEX_DIM_* (1..4)
+    color_space:      u8        // +0x19: TEX_CS_LINEAR (0) | TEX_CS_SRGB (1)
+    mip_count:        u8        // +0x1A: 1..16
+    tail_mip_count:   u8        // +0x1B: 1..mip_count
+    wrap_u:           u8        // +0x1C: TEX_WRAP_* (0..3)
+    wrap_v:           u8        // +0x1D: TEX_WRAP_* (0..3)
+    wrap_w:           u8        // +0x1E: TEX_WRAP_* (0..3)
+    max_aniso:        u8        // +0x1F: 1..16
+    mip_table_off:    u64       // +0x20: >= (1 << page_shift), 8-byte aligned
+    payload_off:      u64       // +0x28: >= mip_table_off + mip_count*32, 64-byte aligned
+    payload_bytes:    u64       // +0x30: Exact total byte length of all mip payloads
+    file_bytes:       u64       // +0x38: Exact total .tex file size (payload_off + payload_bytes)
+    avg_color_linear: [4]u32    // +0x40: IEEE-754 f32 bits, linear RGBA average (finite)
+    frame_rate_hz:    u32       // +0x50: IEEE-754 f32 bits (>= 0.0, finite)
+    source_kind:      u32       // +0x54: Provenance tag (0 = native)
+    payload_blake3:   [32]u8    // +0x58: BLAKE3-256 over [mip_table_off .. file_bytes)
+    header_crc32c:    u32       // +0x78: Castagnoli CRC32C over [0x00..0x78) || [0x7C..0x80)
+    page_shift:       u8        // +0x7C: Default 14 (16384 B); min 12, max 16
+    reserved0:        [3]u8     // +0x7D: Must be [0, 0, 0]
+end
+const assert(sizeof(TexHeader) == 128)
+const assert(offsetof(TexHeader, width) == 0x0C)
+const assert(offsetof(TexHeader, dimension) == 0x18)
+const assert(offsetof(TexHeader, mip_table_off) == 0x20)
+const assert(offsetof(TexHeader, avg_color_linear) == 0x40)
+const assert(offsetof(TexHeader, payload_blake3) == 0x58)
+const assert(offsetof(TexHeader, header_crc32c) == 0x78)
+const assert(offsetof(TexHeader, page_shift) == 0x7C)
+
+export struct TexMipDesc
+    data_off:           u64     // +0x00: >= payload_off, 64-byte aligned
+    stored_bytes:       u32     // +0x08: On-disk byte length (== uncompressed_bytes if NONE)
+    uncompressed_bytes: u32     // +0x0C: Exact GPU upload byte length
+    mip_level:          u8      // +0x10: Logical mip level (mip_count - 1 down to 0)
+    compression:        u8      // +0x11: 0=NONE, 1=LZ4, 2=ZSTD
+    flags:              u16     // +0x12: Must be 0
+    row_pitch_bytes:    u32     // +0x14: Tightly packed row (or block-row) stride in bytes
+    slice_pitch_bytes:  u32     // +0x18: Byte stride per 2D array layer, cube face, or 3D slice
+    mip_crc32c:         u32     // +0x1C: Castagnoli CRC32C over [data_off .. data_off + stored_bytes)
+end
+const assert(sizeof(TexMipDesc) == 32)
+const assert(offsetof(TexMipDesc, stored_bytes) == 0x08)
+const assert(offsetof(TexMipDesc, mip_level) == 0x10)
+const assert(offsetof(TexMipDesc, row_pitch_bytes) == 0x14)
+const assert(offsetof(TexMipDesc, mip_crc32c) == 0x1C)
+
+// ---- API Helper Structs ----
+
+export struct TexMipQuery
+    pixel_format:    u16
+    dimension:       u8
+    mip_level:       u8
+    width:           u32
+    height:          u32
+    depth_or_layers: u32
+end
+const assert(sizeof(TexMipQuery) == 16)
+
+export struct TexMipLayout
+    width:             u32
+    height:            u32
+    depth_or_layers:   u32
+    row_pitch_bytes:   u32
+    slice_pitch_bytes: u32
+    total_bytes:       u32
+end
+const assert(sizeof(TexMipLayout) == 24)
+
+export struct TexMipInput
+    data:        *const u8
+    len:         u64
+    compression: u8
+    _pad:        [7]u8
+end
+const assert(sizeof(TexMipInput) == 24)
+
+export struct TexEncodeOpts
+    pixel_format:     u16
+    dimension:        u8
+    color_space:      u8
+    mip_count:        u8
+    tail_mip_count:   u8
+    wrap_u:           u8
+    wrap_v:           u8
+    wrap_w:           u8
+    max_aniso:        u8
+    page_shift:       u8
+    _pad0:            u8
+    flags:            u32
+    width:            u32
+    height:           u32
+    depth_or_layers:  u32
+    avg_color_linear: [4]u32
+    frame_rate_hz:    u32
+    source_kind:      u32
+end
+const assert(sizeof(TexEncodeOpts) == 52)
+
+export struct TexEncodeReq
+    opts:         *const TexEncodeOpts
+    mips:         *const TexMipInput
+    dst:          *u8
+    dst_cap:      usize
+    b3_scratch:   *u8
+    comp_scratch: *u8
+    comp_cap:     usize
+    out_bytes:    *usize
+end
+const assert(sizeof(TexEncodeReq) == 64)
+
+region text
+
+    function _ptr_const_add(p: *const u8, off: u64): *const u8
+        return ((p as u64) + off) as *const u8
+    end
+
+    function _ptr_mut_add(p: *u8, off: u64): *u8
+        return ((p as u64) + off) as *u8
+    end
+
+    function _f32_is_finite(bits: u32): bool
+        return (bits & 0x7F800000) ~= 0x7F800000
+    end
+
+    function _f32_is_finite_nonneg(bits: u32): bool
+        if (bits & 0x7F800000) == 0x7F800000 then
+            return false
+        end
+        if (bits & 0x80000000) ~= 0 and (bits & 0x7FFFFFFF) ~= 0 then
+            return false
+        end
+        return true
+    end
+
+    function _is_srgb_legal(fmt: u16, cs: u8): bool
+        if cs > TEX_CS_SRGB then
+            return false
+        end
+        if cs == TEX_CS_LINEAR then
+            return true
+        end
+        if fmt == TEX_FMT_BC4 or fmt == TEX_FMT_BC5 or fmt == TEX_FMT_BC6H_UF16 or fmt == TEX_FMT_RGBA16F or fmt == TEX_FMT_RGBA8_SNORM then
+            return false
+        end
+        return true
+    end
+
+    function _is_block_compressed(fmt: u16): bool
+        return fmt >= TEX_FMT_BC1 and fmt <= TEX_FMT_ASTC_4X4
+    end
+
+    function _align_up_64(v: u64): (u64, bool)
+        if v > 0xFFFFFFFFFFFFFFC0 then
+            return 0, false
+        end
+        return (v + 63) & 0xFFFFFFFFFFFFFFC0, true
+    end
+
+    function _compute_header_crc(hdr: *const TexHeader): u32
+        local p: *const u8 = hdr as *const u8
+        local c: u32 = crc32c.update(0, p, 0x78)
+        return crc32c.update(c, _ptr_const_add(p, 0x7C), 4)
+    end
+
+    // Validate semantic header fields (format, dim, color space, dims).
+    function _check_format_and_dims(
+        fmt: u16,
+        dim: u8,
+        cs: u8,
+        w: u32,
+        h: u32,
+        depth_or_layers: u32
+    ): i64
+        if fmt < TEX_FMT_BC1 or fmt > TEX_FMT_RGBA8_SNORM then
+            return ERR_INVAL
+        end
+        if dim < TEX_DIM_2D or dim > TEX_DIM_3D then
+            return ERR_INVAL
+        end
+        if not _is_srgb_legal(fmt, cs) then
+            return ERR_INVAL
+        end
+        if w == 0 or h == 0 or depth_or_layers == 0 then
+            return ERR_INVAL
+        end
+        if dim == TEX_DIM_2D and depth_or_layers ~= 1 then
+            return ERR_INVAL
+        end
+        if dim == TEX_DIM_CUBEMAP and (depth_or_layers % 6) ~= 0 then
+            return ERR_INVAL
+        end
+        return OK
+    end
+
+    // Overflow-safe exact per-mip dimension and byte layout calculation.
+    export function mip_layout(q: *const TexMipQuery, out: *TexMipLayout): i64
+        if q == nil or out == nil then
+            return ERR_INVAL
+        end
+
+        local lq: TexMipQuery
+        local tmp: *u8 = smem.copy(&lq as *u8, q as *const u8, sizeof(TexMipQuery))
+
+        local rc: i64 = _check_format_and_dims(
+            lq.pixel_format,
+            lq.dimension,
+            TEX_CS_LINEAR,
+            lq.width,
+            lq.height,
+            lq.depth_or_layers
+        )
+        if rc ~= OK then
+            return rc
+        end
+        if lq.mip_level >= TEX_MAX_MIPS then
+            return ERR_INVAL
+        end
+
+        local shift: u32 = lq.mip_level as u32
+        local mw: u32 = lq.width >> shift
+        if mw == 0 then
+            mw = 1
+        end
+        local mh: u32 = lq.height >> shift
+        if mh == 0 then
+            mh = 1
+        end
+        local md: u32 = lq.depth_or_layers
+        if lq.dimension == TEX_DIM_3D then
+            md = lq.depth_or_layers >> shift
+            if md == 0 then
+                md = 1
+            end
+        end
+
+        local row_pitch: u64 = 0
+        local slice_pitch: u64 = 0
+
+        if _is_block_compressed(lq.pixel_format) then
+            local bpb: u64 = 16
+            if lq.pixel_format == TEX_FMT_BC1 or lq.pixel_format == TEX_FMT_BC4 then
+                bpb = 8
+            end
+            local bx: u64 = ((mw as u64) + 3) >> 2
+            local by: u64 = ((mh as u64) + 3) >> 2
+            row_pitch = bx * bpb
+            if row_pitch > 0xFFFFFFFF then
+                return ERR_INVAL
+            end
+            slice_pitch = row_pitch * by
+            if slice_pitch > 0xFFFFFFFF then
+                return ERR_INVAL
+            end
+        else
+            local bpp: u64 = 4
+            if lq.pixel_format == TEX_FMT_RGBA16F then
+                bpp = 8
+            end
+            row_pitch = (mw as u64) * bpp
+            if row_pitch > 0xFFFFFFFF then
+                return ERR_INVAL
+            end
+            slice_pitch = row_pitch * (mh as u64)
+            if slice_pitch > 0xFFFFFFFF then
+                return ERR_INVAL
+            end
+        end
+
+        local total: u64 = slice_pitch * (md as u64)
+        if total == 0 or total > 0xFFFFFFFF then
+            return ERR_INVAL
+        end
+
+        local res: TexMipLayout
+        res.width = mw
+        res.height = mh
+        res.depth_or_layers = md
+        res.row_pitch_bytes = row_pitch as u32
+        res.slice_pitch_bytes = slice_pitch as u32
+        res.total_bytes = total as u32
+        tmp = smem.copy(out as *u8, &res as *const u8, sizeof(TexMipLayout))
+        return OK
+    end
+
+    // Convenience helper computing mip_layout from a validated TexHeader.
+    export function mip_layout_hdr(hdr: *const TexHeader, mip_level: u8, out: *TexMipLayout): i64
+        if hdr == nil or out == nil then
+            return ERR_INVAL
+        end
+        local q: TexMipQuery
+        q.pixel_format = hdr.pixel_format
+        q.dimension = hdr.dimension
+        q.mip_level = mip_level
+        q.width = hdr.width
+        q.height = hdr.height
+        q.depth_or_layers = hdr.depth_or_layers
+        return mip_layout(&q, out)
+    end
+
+    // Snapshot-before-validate Page-0 header open (streaming/tail-read friendly).
+    export function open_header(buf: *const u8, len: usize, out_hdr: *TexHeader): i64
+        if buf == nil or out_hdr == nil then
+            return ERR_INVAL
+        end
+        if len < sizeof(TexHeader) then
+            return ERR_CORRUPT
+        end
+
+        local h: TexHeader
+        local tmp: *u8 = smem.copy(&h as *u8, buf, sizeof(TexHeader))
+
+        if h.magic ~= TEX1_MAGIC then
+            return ERR_INVAL
+        end
+        if h.format_version ~= TEX1_VERSION then
+            return ERR_INVAL
+        end
+        if (h.flags & (~TEX_F_KNOWN_MASK)) ~= 0 then
+            return ERR_INVAL
+        end
+        if h.page_shift < TEX_PAGE_SHIFT_MIN or h.page_shift > TEX_PAGE_SHIFT_MAX then
+            return ERR_INVAL
+        end
+        if h.reserved0[0] ~= 0 or h.reserved0[1] ~= 0 or h.reserved0[2] ~= 0 then
+            return ERR_INVAL
+        end
+
+        local calc_crc: u32 = _compute_header_crc(&h)
+        if calc_crc ~= h.header_crc32c then
+            return ERR_CORRUPT
+        end
+
+        local rc: i64 = _check_format_and_dims(
+            h.pixel_format,
+            h.dimension,
+            h.color_space,
+            h.width,
+            h.height,
+            h.depth_or_layers
+        )
+        if rc ~= OK then
+            return rc
+        end
+
+        if h.mip_count < 1 or h.mip_count > TEX_MAX_MIPS then
+            return ERR_INVAL
+        end
+        if h.tail_mip_count < 1 or h.tail_mip_count > h.mip_count then
+            return ERR_INVAL
+        end
+        if h.wrap_u > TEX_WRAP_CLAMP_BORDER or h.wrap_v > TEX_WRAP_CLAMP_BORDER or h.wrap_w > TEX_WRAP_CLAMP_BORDER then
+            return ERR_INVAL
+        end
+        if h.max_aniso < 1 or h.max_aniso > TEX_MAX_ANISO then
+            return ERR_INVAL
+        end
+
+        if not _f32_is_finite(h.avg_color_linear[0]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite(h.avg_color_linear[1]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite(h.avg_color_linear[2]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite(h.avg_color_linear[3]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite_nonneg(h.frame_rate_hz) then
+            return ERR_INVAL
+        end
+
+        local page_bytes: u64 = (1 as u64) << (h.page_shift as u64)
+        if h.mip_table_off < page_bytes or (h.mip_table_off & 7) ~= 0 then
+            return ERR_INVAL
+        end
+
+        local table_bytes: u64 = (h.mip_count as u64) * (sizeof(TexMipDesc) as u64)
+        if h.mip_table_off > 0xFFFFFFFFFFFFFFFF - table_bytes then
+            return ERR_INVAL
+        end
+        local table_end: u64 = h.mip_table_off + table_bytes
+
+        if h.payload_off < table_end or (h.payload_off & 63) ~= 0 then
+            return ERR_INVAL
+        end
+        if h.file_bytes < h.payload_off then
+            return ERR_INVAL
+        end
+        if (h.file_bytes - h.payload_off) ~= h.payload_bytes then
+            return ERR_INVAL
+        end
+
+        tmp = smem.copy(out_hdr as *u8, &h as *const u8, sizeof(TexHeader))
+        return OK
+    end
+
+    // Validate a single snapshotted TexMipDesc against header and expected logical mip_level.
+    function _validate_mip_desc(
+        h: *const TexHeader,
+        d: *const TexMipDesc,
+        expected_mip: u8,
+        min_off: u64
+    ): i64
+        if d.mip_level ~= expected_mip then
+            return ERR_INVAL
+        end
+        if d.flags ~= 0 then
+            return ERR_INVAL
+        end
+        if d.compression > TEX_COMP_ZSTD then
+            return ERR_INVAL
+        end
+        if (d.data_off & 63) ~= 0 then
+            return ERR_INVAL
+        end
+        if d.data_off < min_off then
+            return ERR_INVAL
+        end
+        if d.stored_bytes == 0 then
+            return ERR_INVAL
+        end
+        if d.data_off > h.file_bytes or (d.stored_bytes as u64) > (h.file_bytes - d.data_off) then
+            return ERR_CORRUPT
+        end
+
+        local lay: TexMipLayout
+        local rc: i64 = mip_layout_hdr(h, expected_mip, &lay)
+        if rc ~= OK then
+            return rc
+        end
+        if d.row_pitch_bytes ~= lay.row_pitch_bytes then
+            return ERR_INVAL
+        end
+        if d.slice_pitch_bytes ~= lay.slice_pitch_bytes then
+            return ERR_INVAL
+        end
+        if d.uncompressed_bytes ~= lay.total_bytes then
+            return ERR_INVAL
+        end
+        if d.compression == TEX_COMP_NONE and d.stored_bytes ~= d.uncompressed_bytes then
+            return ERR_INVAL
+        end
+        return OK
+    end
+
+    // Look up and validate descriptor for logical mip_level (0 = finest, mip_count-1 = coarsest).
+    export function get_mip_desc(
+        buf: *const u8,
+        len: usize,
+        hdr: *const TexHeader,
+        mip_level: u8,
+        out_desc: *TexMipDesc
+    ): i64
+        if buf == nil or hdr == nil or out_desc == nil then
+            return ERR_INVAL
+        end
+        local h: TexHeader
+        local tmp: *u8 = smem.copy(&h as *u8, hdr as *const u8, sizeof(TexHeader))
+        if h.mip_count < 1 or h.mip_count > TEX_MAX_MIPS then
+            return ERR_INVAL
+        end
+        if mip_level >= h.mip_count then
+            return ERR_NOENT
+        end
+
+        local idx: u64 = ((h.mip_count - 1) - mip_level) as u64
+        local desc_off: u64 = h.mip_table_off + idx * (sizeof(TexMipDesc) as u64)
+        local len64: u64 = len as u64
+        if desc_off > len64 or (sizeof(TexMipDesc) as u64) > (len64 - desc_off) then
+            return ERR_CORRUPT
+        end
+
+        local d: TexMipDesc
+        tmp = smem.copy(&d as *u8, _ptr_const_add(buf, desc_off), sizeof(TexMipDesc))
+
+        local rc: i64 = _validate_mip_desc(&h, &d, mip_level, h.payload_off)
+        if rc ~= OK then
+            return rc
+        end
+
+        tmp = smem.copy(out_desc as *u8, &d as *const u8, sizeof(TexMipDesc))
+        return OK
+    end
+
+    // Full container validation: header CRC32C, payload BLAKE3-256, strict tail-first mip table,
+    // non-overlapping 64B-aligned spans, exact mip_layout, and per-mip CRC32C.
+    export function validate(buf: *const u8, len: usize, scratch_b3: *u8): i64
+        if buf == nil or scratch_b3 == nil then
+            return ERR_INVAL
+        end
+
+        local h: TexHeader
+        local rc: i64 = open_header(buf, len, &h)
+        if rc ~= OK then
+            return rc
+        end
+
+        local len64: u64 = len as u64
+        if len64 < h.file_bytes then
+            return ERR_CORRUPT
+        end
+
+        // Verify BLAKE3-256 over [mip_table_off .. file_bytes)
+        local b3_ctx: *blake3.Blake3Ctx = scratch_b3 as *blake3.Blake3Ctx
+        local digest: [32]u8
+        blake3.init(b3_ctx)
+        blake3.update(b3_ctx, _ptr_const_add(buf, h.mip_table_off), (h.file_bytes - h.mip_table_off) as usize)
+        blake3.finish(b3_ctx, &digest[0], 32)
+        if not smem.ct_eq(&digest[0], &h.payload_blake3[0], 32) then
+            return ERR_CORRUPT
+        end
+
+        // Validate every mip descriptor in strict tail-first order
+        local prev_end: u64 = h.payload_off
+        local i: u64 = 0
+        local count: u64 = h.mip_count as u64
+        local tmp: *u8 = nil
+        while i < count do
+            local desc_off: u64 = h.mip_table_off + i * (sizeof(TexMipDesc) as u64)
+            local d: TexMipDesc
+            tmp = smem.copy(&d as *u8, _ptr_const_add(buf, desc_off), sizeof(TexMipDesc))
+
+            local expected_mip: u8 = ((count - 1) - i) as u8
+            rc = _validate_mip_desc(&h, &d, expected_mip, prev_end)
+            if rc ~= OK then
+                return rc
+            end
+
+            local mip_crc: u32 = crc32c.hash(_ptr_const_add(buf, d.data_off), d.stored_bytes as usize)
+            if mip_crc ~= d.mip_crc32c then
+                return ERR_CORRUPT
+            end
+
+            prev_end = d.data_off + (d.stored_bytes as u64)
+            i = i + 1
+        end
+
+        return OK
+    end
+
+    // Verify mip_crc32c and decode/decompress a single mip into caller-owned dst.
+    export function decode_mip(
+        buf: *const u8,
+        len: usize,
+        desc: *const TexMipDesc,
+        dst: *u8,
+        dst_cap: usize,
+        zstd_scratch: *u8
+    ): i64
+        if buf == nil or desc == nil or dst == nil then
+            return ERR_INVAL
+        end
+
+        local d: TexMipDesc
+        local tmp: *u8 = smem.copy(&d as *u8, desc as *const u8, sizeof(TexMipDesc))
+
+        if d.flags ~= 0 or d.compression > TEX_COMP_ZSTD then
+            return ERR_INVAL
+        end
+        if d.stored_bytes == 0 or d.uncompressed_bytes == 0 then
+            return ERR_INVAL
+        end
+        if dst_cap < (d.uncompressed_bytes as usize) then
+            return ERR_NOSPC
+        end
+
+        local len64: u64 = len as u64
+        if d.data_off > len64 or (d.stored_bytes as u64) > (len64 - d.data_off) then
+            return ERR_CORRUPT
+        end
+
+        local src: *const u8 = _ptr_const_add(buf, d.data_off)
+        local calc_crc: u32 = crc32c.hash(src, d.stored_bytes as usize)
+        if calc_crc ~= d.mip_crc32c then
+            return ERR_CORRUPT
+        end
+
+        if d.compression == TEX_COMP_NONE then
+            if d.stored_bytes ~= d.uncompressed_bytes then
+                return ERR_CORRUPT
+            end
+            tmp = smem.copy(dst, src, d.uncompressed_bytes as usize)
+            return OK
+        end
+
+        if d.compression == TEX_COMP_LZ4 then
+            local out_len, ok = lz4.decompress(src, d.stored_bytes as usize, dst, d.uncompressed_bytes as usize)
+            if not ok or out_len ~= (d.uncompressed_bytes as usize) then
+                return ERR_CORRUPT
+            end
+            return OK
+        end
+
+        // TEX_COMP_ZSTD
+        if zstd_scratch == nil then
+            return ERR_INVAL
+        end
+        local z_len, z_err = zstd.decompress(src, d.stored_bytes as usize, dst, d.uncompressed_bytes as usize, zstd_scratch)
+        if z_err ~= 0 or z_len ~= (d.uncompressed_bytes as usize) then
+            return ERR_CORRUPT
+        end
+        return OK
+    end
+
+    // Deterministic TEX1 encoder: packs logical mips[0..mip_count-1] in strict tail-first order
+    // with Page-0 header isolation, 64-byte payload alignment, optional LZ4/ZSTD, CRC32C, and BLAKE3-256.
+    export function encode(req: *const TexEncodeReq): i64
+        if req == nil then
+            return ERR_INVAL
+        end
+
+        local r: TexEncodeReq
+        local tmp: *u8 = smem.copy(&r as *u8, req as *const u8, sizeof(TexEncodeReq))
+        if r.opts == nil or r.mips == nil or r.dst == nil or r.b3_scratch == nil or r.out_bytes == nil then
+            return ERR_INVAL
+        end
+
+        local o: TexEncodeOpts
+        tmp = smem.copy(&o as *u8, r.opts as *const u8, sizeof(TexEncodeOpts))
+
+        local page_shift: u8 = o.page_shift
+        if page_shift == 0 then
+            page_shift = TEX_PAGE_SHIFT_DEFAULT
+        end
+        if page_shift < TEX_PAGE_SHIFT_MIN or page_shift > TEX_PAGE_SHIFT_MAX then
+            return ERR_INVAL
+        end
+        if (o.flags & (~TEX_F_KNOWN_MASK)) ~= 0 then
+            return ERR_INVAL
+        end
+
+        local rc: i64 = _check_format_and_dims(
+            o.pixel_format,
+            o.dimension,
+            o.color_space,
+            o.width,
+            o.height,
+            o.depth_or_layers
+        )
+        if rc ~= OK then
+            return rc
+        end
+
+        if o.mip_count < 1 or o.mip_count > TEX_MAX_MIPS then
+            return ERR_INVAL
+        end
+        local tail_mips: u8 = o.tail_mip_count
+        if tail_mips == 0 then
+            tail_mips = 1
+        end
+        if tail_mips > o.mip_count then
+            return ERR_INVAL
+        end
+        if o.wrap_u > TEX_WRAP_CLAMP_BORDER or o.wrap_v > TEX_WRAP_CLAMP_BORDER or o.wrap_w > TEX_WRAP_CLAMP_BORDER then
+            return ERR_INVAL
+        end
+        local aniso: u8 = o.max_aniso
+        if aniso == 0 then
+            aniso = 8
+        end
+        if aniso > TEX_MAX_ANISO then
+            return ERR_INVAL
+        end
+
+        if not _f32_is_finite(o.avg_color_linear[0]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite(o.avg_color_linear[1]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite(o.avg_color_linear[2]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite(o.avg_color_linear[3]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite_nonneg(o.frame_rate_hz) then
+            return ERR_INVAL
+        end
+
+        local mip_table_off: u64 = (1 as u64) << (page_shift as u64)
+        local table_bytes: u64 = (o.mip_count as u64) * (sizeof(TexMipDesc) as u64)
+        local payload_off, align_ok = _align_up_64(mip_table_off + table_bytes)
+        if not align_ok then
+            return ERR_INVAL
+        end
+
+        local cap64: u64 = r.dst_cap as u64
+        if cap64 < payload_off then
+            return ERR_NOSPC
+        end
+
+        // Zero Page 0 + mip table + pre-payload padding for deterministic output
+        tmp = smem.zero(r.dst, payload_off as usize)
+
+        // Prepare header skeleton (used for mip_layout_hdr as well)
+        local h: TexHeader
+        tmp = smem.zero(&h as *u8, sizeof(TexHeader))
+        h.magic = TEX1_MAGIC
+        h.format_version = TEX1_VERSION
+        h.pixel_format = o.pixel_format
+        h.flags = o.flags
+        h.width = o.width
+        h.height = o.height
+        h.depth_or_layers = o.depth_or_layers
+        h.dimension = o.dimension
+        h.color_space = o.color_space
+        h.mip_count = o.mip_count
+        h.tail_mip_count = tail_mips
+        h.wrap_u = o.wrap_u
+        h.wrap_v = o.wrap_v
+        h.wrap_w = o.wrap_w
+        h.max_aniso = aniso
+        h.mip_table_off = mip_table_off
+        h.payload_off = payload_off
+        h.avg_color_linear[0] = o.avg_color_linear[0]
+        h.avg_color_linear[1] = o.avg_color_linear[1]
+        h.avg_color_linear[2] = o.avg_color_linear[2]
+        h.avg_color_linear[3] = o.avg_color_linear[3]
+        h.frame_rate_hz = o.frame_rate_hz
+        h.source_kind = o.source_kind
+        h.page_shift = page_shift
+
+        // Pack mips strictly tail-first: table[0] = coarsest (mip_count - 1) .. table[n-1] = finest (0)
+        local cur: u64 = payload_off
+        local i: u64 = 0
+        local count: u64 = o.mip_count as u64
+        while i < count do
+            local mip_lvl: u8 = ((count - 1) - i) as u8
+
+            local mi: TexMipInput
+            local mi_off: u64 = (mip_lvl as u64) * (sizeof(TexMipInput) as u64)
+            tmp = smem.copy(&mi as *u8, _ptr_const_add(r.mips as *const u8, mi_off), sizeof(TexMipInput))
+
+            if mi.data == nil or mi.compression > TEX_COMP_ZSTD then
+                return ERR_INVAL
+            end
+
+            local lay: TexMipLayout
+            rc = mip_layout_hdr(&h, mip_lvl, &lay)
+            if rc ~= OK then
+                return rc
+            end
+            if mi.len ~= (lay.total_bytes as u64) then
+                return ERR_INVAL
+            end
+
+            // Align payload cursor to 64 bytes and zero any inter-mip padding
+            local next_off, ok_al = _align_up_64(cur)
+            if not ok_al then
+                return ERR_INVAL
+            end
+            if next_off > cap64 then
+                return ERR_NOSPC
+            end
+            if next_off > cur then
+                tmp = smem.zero(_ptr_mut_add(r.dst, cur), (next_off - cur) as usize)
+            end
+            cur = next_off
+
+            local avail: usize = (cap64 - cur) as usize
+            local stored: usize = 0
+            local dst_mip: *u8 = _ptr_mut_add(r.dst, cur)
+
+            if mi.compression == TEX_COMP_NONE then
+                if avail < (lay.total_bytes as usize) then
+                    return ERR_NOSPC
+                end
+                tmp = smem.copy(dst_mip, mi.data, lay.total_bytes as usize)
+                stored = lay.total_bytes as usize
+            elseif mi.compression == TEX_COMP_LZ4 then
+                if r.comp_scratch == nil or r.comp_cap < TEX_LZ4_SCRATCH_BYTES then
+                    return ERR_INVAL
+                end
+                local c_len, c_ok = lz4.compress(mi.data, lay.total_bytes as usize, dst_mip, avail, r.comp_scratch as *u32)
+                if not c_ok or c_len == 0 or c_len > 0xFFFFFFFF then
+                    return ERR_NOSPC
+                end
+                stored = c_len
+            else
+                if r.comp_scratch == nil or r.comp_cap < TEX_ZSTD_ENC_SCRATCH_BYTES then
+                    return ERR_INVAL
+                end
+                local z_len, z_err = zstd.compress(mi.data, lay.total_bytes as usize, dst_mip, avail, r.comp_scratch)
+                if z_err == -3 then
+                    return ERR_NOSPC
+                end
+                if z_err ~= 0 or z_len == 0 or z_len > 0xFFFFFFFF then
+                    return ERR_INVAL
+                end
+                stored = z_len
+            end
+
+            local d: TexMipDesc
+            d.data_off = cur
+            d.stored_bytes = stored as u32
+            d.uncompressed_bytes = lay.total_bytes
+            d.mip_level = mip_lvl
+            d.compression = mi.compression
+            d.flags = 0
+            d.row_pitch_bytes = lay.row_pitch_bytes
+            d.slice_pitch_bytes = lay.slice_pitch_bytes
+            d.mip_crc32c = crc32c.hash(dst_mip as *const u8, stored)
+
+            local desc_off: u64 = mip_table_off + i * (sizeof(TexMipDesc) as u64)
+            tmp = smem.copy(_ptr_mut_add(r.dst, desc_off), &d as *const u8, sizeof(TexMipDesc))
+
+            cur = cur + (stored as u64)
+            i = i + 1
+        end
+
+        h.file_bytes = cur
+        h.payload_bytes = cur - payload_off
+
+        // Compute BLAKE3-256 over [mip_table_off .. file_bytes)
+        local b3_ctx: *blake3.Blake3Ctx = r.b3_scratch as *blake3.Blake3Ctx
+        blake3.init(b3_ctx)
+        blake3.update(b3_ctx, _ptr_const_add(r.dst as *const u8, mip_table_off), (cur - mip_table_off) as usize)
+        blake3.finish(b3_ctx, &h.payload_blake3[0], 32)
+
+        // Compute header CRC32C over [0x00..0x78) || [0x7C..0x80)
+        h.header_crc32c = _compute_header_crc(&h)
+
+        tmp = smem.copy(r.dst, &h as *const u8, sizeof(TexHeader))
+        r.out_bytes.* = cur as usize
+        return OK
+    end
+
+end
