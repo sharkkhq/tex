@@ -803,34 +803,86 @@ region text
             return 631
         end
 
-        return 0
-    end
+        // 632: get_mip_desc with overflowing mip_table_off -> ERR_INVAL
+        hdr.mip_table_off = 0xFFFFFFFFFFFFFFE0
+        if tex.get_mip_desc(&ws.enc_buf[0], out_len, &hdr, 0, &d0) ~= tex.ERR_INVAL then
+            return 632
+        end
 
-    export function run_all_tests(ws: *TestWorkspace): i64
-        local rc: i64 = test_mip_layout()
-        if rc ~= 0 then
-            return rc
+        // 633: frame_rate_hz negative (-1.0f) and NaN -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        hdr.frame_rate_hz = 0xBF800000
+        tmp = smem.copy(mut, &hdr as *const u8, sizeof(tex.TexHeader))
+        _recompute_hdr_crc(mut)
+        if tex.open_header(mut as *const u8, out_len, &hdr) ~= tex.ERR_INVAL then
+            return 633
         end
-        rc = test_bc7_srgb_roundtrip(ws)
-        if rc ~= 0 then
-            return rc
+        hdr.frame_rate_hz = 0x7FC00000
+        tmp = smem.copy(mut, &hdr as *const u8, sizeof(tex.TexHeader))
+        _recompute_hdr_crc(mut)
+        if tex.open_header(mut as *const u8, out_len, &hdr) ~= tex.ERR_INVAL then
+            return 639
         end
-        rc = test_bc5_normal_roundtrip(ws)
-        if rc ~= 0 then
-            return rc
+
+        // 634: TexMipDesc.flags != 0 with valid hashes -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        t0_p = _ptr_mut_add(mut, hdr.mip_table_off)
+        tmp = smem.copy(&d0 as *u8, t0_p as *const u8, sizeof(tex.TexMipDesc))
+        d0.flags = 1
+        tmp = smem.copy(t0_p, &d0 as *const u8, sizeof(tex.TexMipDesc))
+        _recompute_hashes(mut, &ws.b3_scratch[0])
+        if tex.validate(mut as *const u8, out_len, &ws.b3_scratch[0]) ~= tex.ERR_INVAL then
+            return 634
         end
-        rc = test_cubemap_roundtrip(ws)
-        if rc ~= 0 then
-            return rc
+
+        // 635: Overlapping mip descriptors (d1.data_off == d0.data_off) -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        t0_p = _ptr_mut_add(mut, hdr.mip_table_off)
+        t1_p = _ptr_mut_add(mut, hdr.mip_table_off + (sizeof(tex.TexMipDesc) as u64))
+        tmp = smem.copy(&d0 as *u8, t0_p as *const u8, sizeof(tex.TexMipDesc))
+        tmp = smem.copy(&d1 as *u8, t1_p as *const u8, sizeof(tex.TexMipDesc))
+        d1.data_off = d0.data_off
+        tmp = smem.copy(t1_p, &d1 as *const u8, sizeof(tex.TexMipDesc))
+        _recompute_hashes(mut, &ws.b3_scratch[0])
+        if tex.validate(mut as *const u8, out_len, &ws.b3_scratch[0]) ~= tex.ERR_INVAL then
+            return 635
         end
-        rc = test_3d_and_unaligned(ws)
-        if rc ~= 0 then
-            return rc
+
+        // 636: Corrupt LZ4 payload with valid CRC32C -> ERR_CORRUPT, and ZSTD nil scratch -> ERR_INVAL
+        tmp = smem.copy(mut, &ws.enc_buf[0], out_len)
+        tmp = smem.copy(&hdr as *u8, mut as *const u8, sizeof(tex.TexHeader))
+        t0_p = _ptr_mut_add(mut, hdr.mip_table_off)
+        tmp = smem.copy(&d0 as *u8, t0_p as *const u8, sizeof(tex.TexMipDesc))
+        d0.compression = tex.TEX_COMP_LZ4
+        d0.stored_bytes = 2
+        local p_pay: *u8 = _ptr_mut_add(mut, d0.data_off)
+        p_pay.* = 0xFF
+        _ptr_mut_add(p_pay, 1).* = 0xFF
+        d0.mip_crc32c = crc32c.hash(p_pay as *const u8, 2)
+        if tex.decode_mip(mut as *const u8, out_len, &d0, &ws.dec_buf[0], 4096, nil) ~= tex.ERR_CORRUPT then
+            return 636
         end
-        rc = test_adversarial_matrix(ws)
-        if rc ~= 0 then
-            return rc
+        d0.compression = tex.TEX_COMP_ZSTD
+        if tex.decode_mip(mut as *const u8, out_len, &d0, &ws.dec_buf[0], 4096, nil) ~= tex.ERR_INVAL then
+            return 637
         end
+
+        // 638: Block-compressed 32-bit mip_layout overflow (BC7 0xFFFFFFFF x 0xFFFFFFFF) -> ERR_INVAL
+        local ov_q: tex.TexMipQuery
+        ov_q.pixel_format = tex.TEX_FMT_BC7
+        ov_q.dimension = tex.TEX_DIM_2D
+        ov_q.mip_level = 0
+        ov_q.width = 0xFFFFFFFF
+        ov_q.height = 0xFFFFFFFF
+        ov_q.depth_or_layers = 1
+        local ov_lay: tex.TexMipLayout
+        if tex.mip_layout(&ov_q, &ov_lay) ~= tex.ERR_INVAL then
+            return 638
+        end
+
         return 0
     end
 

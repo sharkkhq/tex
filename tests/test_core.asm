@@ -101,13 +101,6 @@ contract test_adversarial_matrix
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-// hydro: function run_all_tests(ws: *TestWorkspace): i64
-contract run_all_tests
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
-end
 region text
 align 4
 _ptr_const_add:
@@ -3081,7 +3074,7 @@ test_adversarial_matrix:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u8[56], l3: u8[48], l4: u64, l5: u8[64], l6: u8[128], l8: u64, l9: u8[32], l10: u8[32], l13: u64, l14: u64, e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u8[56], l3: u8[48], l4: u64, l5: u8[64], l6: u8[128], l8: u64, l9: u8[32], l10: u8[32], l13: u64, l14: u64, l15: u64, l16: u8[16], l17: u8[24], e0: u64, e1: u64), align 16
             r_s2 := a0
             t0 := r_s2
             movi @t1, 411488
@@ -4498,72 +4491,467 @@ test_adversarial_matrix:
             r0 := t0
             goto .ret
             end
+            addr_stack @t0, frame.l6
+            t0 += 32
+            mem64[stack + frame.e0] = t0
+            movi @t0, 18446744073709551584
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            t0 := r_s2
+            movi @t1, 313168
+            t0 += t1
+            mem64[stack + frame.e0] = t0
             t0 = 0
-            r0 := t0
-        .ret:
-        end
-        ret
-    end
-
-align 4
-run_all_tests:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-        let r_s0 @ abi.s0, r_s1 @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            r_s1 := a0
-            invoke test_mip_layout
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = mem64[stack + frame.l4]
+            addr_stack @t0, frame.l6
+            a2 := t0
+            a3 = 0
+            addr_stack @t0, frame.l9
+            a4 := t0
+            invoke tex.get_mip_desc
             t0 := r0
-            r_s0 := t0
-            if r_s0 ~= 0 then
-            t0 := r_s0
+            movi @t1, 18446744073709551615
+            if t0 ~= t1 then
+            t0 = 632
             r0 := t0
             goto .ret
             end
-            a0 := r_s1
-            invoke test_bc7_srgb_roundtrip
+            a0 := r_s0
+            t0 := r_s2
+            movi @t1, 313168
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = mem64[stack + frame.l4]
+            invoke smem.copy
             t0 := r0
-            r_s0 := t0
-            if r_s0 ~= 0 then
+            r_s1 := t0
+            addr_stack @t0, frame.l6
+            a0 := t0
             t0 := r_s0
+            a1 := t0
+            a2 = 128
+            invoke smem.copy
+            t0 := r0
+            r_s1 := t0
+            addr_stack @t0, frame.l6
+            t0 += 80
+            mem64[stack + frame.e0] = t0
+            movi @t0, 3212836864
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            a0 := r_s0
+            addr_stack @t0, frame.l6
+            a1 := t0
+            a2 = 128
+            invoke smem.copy
+            t0 := r0
+            r_s1 := t0
+            a0 := r_s0
+            invoke _recompute_hdr_crc
+            t0 := r_s0
+            a0 := t0
+            a1 = mem64[stack + frame.l4]
+            addr_stack @t0, frame.l6
+            a2 := t0
+            invoke tex.open_header
+            t0 := r0
+            movi @t1, 18446744073709551615
+            if t0 ~= t1 then
+            t0 = 633
             r0 := t0
             goto .ret
             end
-            a0 := r_s1
-            invoke test_bc5_normal_roundtrip
+            addr_stack @t0, frame.l6
+            t0 += 80
+            mem64[stack + frame.e0] = t0
+            movi @t0, 2143289344
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            a0 := r_s0
+            addr_stack @t0, frame.l6
+            a1 := t0
+            a2 = 128
+            invoke smem.copy
             t0 := r0
-            r_s0 := t0
-            if r_s0 ~= 0 then
+            r_s1 := t0
+            a0 := r_s0
+            invoke _recompute_hdr_crc
             t0 := r_s0
+            a0 := t0
+            a1 = mem64[stack + frame.l4]
+            addr_stack @t0, frame.l6
+            a2 := t0
+            invoke tex.open_header
+            t0 := r0
+            movi @t1, 18446744073709551615
+            if t0 ~= t1 then
+            t0 = 639
             r0 := t0
             goto .ret
             end
-            a0 := r_s1
-            invoke test_cubemap_roundtrip
+            a0 := r_s0
+            t0 := r_s2
+            movi @t1, 313168
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = mem64[stack + frame.l4]
+            invoke smem.copy
             t0 := r0
-            r_s0 := t0
-            if r_s0 ~= 0 then
+            r_s1 := t0
+            addr_stack @t0, frame.l6
+            a0 := t0
             t0 := r_s0
+            a1 := t0
+            a2 = 128
+            invoke smem.copy
+            t0 := r0
+            r_s1 := t0
+            addr_stack @t0, frame.l6
+            t0 = mem64[t0 + 32]
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[stack + frame.e0]
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            r_s3 := t0
+            addr_stack @t0, frame.l9
+            a0 := t0
+            t0 := r_s3
+            a1 := t0
+            a2 = 32
+            invoke smem.copy
+            t0 := r0
+            r_s1 := t0
+            addr_stack @t0, frame.l9
+            t0 += 18
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            mem16[t1] = t0
+            a0 := r_s3
+            addr_stack @t0, frame.l9
+            a1 := t0
+            a2 = 32
+            invoke smem.copy
+            t0 := r0
+            r_s1 := t0
+            a0 := r_s0
+            t0 := r_s2
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            invoke _recompute_hashes
+            t0 := r_s0
+            a0 := t0
+            a1 = mem64[stack + frame.l4]
+            t0 := r_s2
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a2 := t0
+            invoke tex.validate
+            t0 := r0
+            movi @t1, 18446744073709551615
+            if t0 ~= t1 then
+            t0 = 634
             r0 := t0
             goto .ret
             end
-            a0 := r_s1
-            invoke test_3d_and_unaligned
+            a0 := r_s0
+            t0 := r_s2
+            movi @t1, 313168
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = mem64[stack + frame.l4]
+            invoke smem.copy
             t0 := r0
-            r_s0 := t0
-            if r_s0 ~= 0 then
+            r_s1 := t0
+            addr_stack @t0, frame.l6
+            a0 := t0
             t0 := r_s0
+            a1 := t0
+            a2 = 128
+            invoke smem.copy
+            t0 := r0
+            r_s1 := t0
+            addr_stack @t0, frame.l6
+            t0 = mem64[t0 + 32]
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[stack + frame.e0]
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            r_s3 := t0
+            addr_stack @t0, frame.l6
+            t0 = mem64[t0 + 32]
+            mem64[stack + frame.e0] = t0
+            t0 = 32
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[stack + frame.e0]
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            r_s4 := t0
+            addr_stack @t0, frame.l9
+            a0 := t0
+            t0 := r_s3
+            a1 := t0
+            a2 = 32
+            invoke smem.copy
+            t0 := r0
+            r_s1 := t0
+            addr_stack @t0, frame.l10
+            a0 := t0
+            t0 := r_s4
+            a1 := t0
+            a2 = 32
+            invoke smem.copy
+            t0 := r0
+            r_s1 := t0
+            addr_stack @t0, frame.l10
+            mem64[stack + frame.e0] = t0
+            addr_stack @t0, frame.l9
+            t0 = mem64[t0]
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+            a0 := r_s4
+            addr_stack @t0, frame.l10
+            a1 := t0
+            a2 = 32
+            invoke smem.copy
+            t0 := r0
+            r_s1 := t0
+            a0 := r_s0
+            t0 := r_s2
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            invoke _recompute_hashes
+            t0 := r_s0
+            a0 := t0
+            a1 = mem64[stack + frame.l4]
+            t0 := r_s2
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a2 := t0
+            invoke tex.validate
+            t0 := r0
+            movi @t1, 18446744073709551615
+            if t0 ~= t1 then
+            t0 = 635
             r0 := t0
             goto .ret
             end
-            a0 := r_s1
-            invoke test_adversarial_matrix
+            a0 := r_s0
+            t0 := r_s2
+            movi @t1, 313168
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = mem64[stack + frame.l4]
+            invoke smem.copy
             t0 := r0
-            r_s0 := t0
-            if r_s0 ~= 0 then
+            r_s1 := t0
+            addr_stack @t0, frame.l6
+            a0 := t0
             t0 := r_s0
+            a1 := t0
+            a2 = 128
+            invoke smem.copy
+            t0 := r0
+            r_s1 := t0
+            addr_stack @t0, frame.l6
+            t0 = mem64[t0 + 32]
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[stack + frame.e0]
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            r_s3 := t0
+            addr_stack @t0, frame.l9
+            a0 := t0
+            t0 := r_s3
+            a1 := t0
+            a2 = 32
+            invoke smem.copy
+            t0 := r0
+            r_s1 := t0
+            addr_stack @t0, frame.l9
+            t0 += 17
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l9
+            t0 += 8
+            mem64[stack + frame.e0] = t0
+            t0 = 2
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            addr_stack @t0, frame.l9
+            t0 = mem64[t0]
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[stack + frame.e0]
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            mem64[stack + frame.l15] = t0
+            t0 = mem64[stack + frame.l15]
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            t0 = mem64[stack + frame.l15]
+            t0 += 1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l9
+            t0 += 28
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l15]
+            a0 := t0
+            a1 = 2
+            invoke crc32c.hash
+            t0 := r0
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            t0 := r_s0
+            a0 := t0
+            a1 = mem64[stack + frame.l4]
+            addr_stack @t0, frame.l9
+            a2 := t0
+            t0 := r_s2
+            movi @t1, 416864
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a3 := t0
+            a4 = 4096
+            a5 = 0
+            invoke tex.decode_mip
+            t0 := r0
+            movi @t1, 18446744073709551614
+            if t0 ~= t1 then
+            t0 = 636
+            r0 := t0
+            goto .ret
+            end
+            addr_stack @t0, frame.l9
+            t0 += 17
+            mem64[stack + frame.e0] = t0
+            t0 = 2
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            t0 := r_s0
+            a0 := t0
+            a1 = mem64[stack + frame.l4]
+            addr_stack @t0, frame.l9
+            a2 := t0
+            t0 := r_s2
+            movi @t1, 416864
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a3 := t0
+            a4 = 4096
+            a5 = 0
+            invoke tex.decode_mip
+            t0 := r0
+            movi @t1, 18446744073709551615
+            if t0 ~= t1 then
+            t0 = 637
+            r0 := t0
+            goto .ret
+            end
+            addr_stack @t0, frame.l16
+            mem64[stack + frame.e0] = t0
+            t0 = 7
+            t1 = mem64[stack + frame.e0]
+            mem16[t1] = t0
+            addr_stack @t0, frame.l16
+            t0 += 2
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l16
+            t0 += 3
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l16
+            t0 += 4
+            mem64[stack + frame.e0] = t0
+            movi @t0, 4294967295
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            addr_stack @t0, frame.l16
+            t0 += 8
+            mem64[stack + frame.e0] = t0
+            movi @t0, 4294967295
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            addr_stack @t0, frame.l16
+            t0 += 12
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+            addr_stack @t0, frame.l16
+            a0 := t0
+            addr_stack @t0, frame.l17
+            a1 := t0
+            invoke tex.mip_layout
+            t0 := r0
+            movi @t1, 18446744073709551615
+            if t0 ~= t1 then
+            t0 = 638
             r0 := t0
             goto .ret
             end
@@ -4583,6 +4971,6 @@ end
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2754ee386c81f40456c72aa3aa016f14e74f662803c29ea4f205c6366d6c0f4e
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=hydro path=test_core.hydro ver=1.0.0 blake3=f71237ae56182736aa6f71a411834eda95e8ca4ee059078178fdf36912ac6d14
-// @hydro-input kind=asm path=tex/tex.asm ver=0.0.0 blake3=d8a545869dabfabb8e97d2c5d357cae9ad2236f0c64ebb39ef8559ca0571db69
+// @hydro-input kind=hydro path=test_core.hydro ver=1.0.0 blake3=e50af0cbca707477a647e75a56233dc072c14e5c844aadabc9c3a38638125050
+// @hydro-input kind=asm path=tex/tex.asm ver=1.0.0 blake3=df1843e3f6e1094c48e780fbbc0a1a2ccec8365eebb4b1c59f535c8bea293312
 // @hydro-provenance-end

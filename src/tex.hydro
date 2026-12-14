@@ -560,7 +560,11 @@ region text
         end
 
         local idx: u64 = ((h.mip_count - 1) - mip_level) as u64
-        local desc_off: u64 = h.mip_table_off + idx * (sizeof(TexMipDesc) as u64)
+        local rel_off: u64 = idx * (sizeof(TexMipDesc) as u64)
+        if h.mip_table_off > 0xFFFFFFFFFFFFFFFF - rel_off then
+            return ERR_INVAL
+        end
+        local desc_off: u64 = h.mip_table_off + rel_off
         local len64: u64 = len as u64
         if desc_off > len64 or (sizeof(TexMipDesc) as u64) > (len64 - desc_off) then
             return ERR_CORRUPT
