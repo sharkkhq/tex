@@ -32,17 +32,26 @@ region text
         return (v as u32) as u8
     end
 
-    // Newton-Raphson IEEE-754 f64 square root (exact for x >= 0).
+    function _abs_f64(v: f64): f64
+        if v < 0.0 then
+            return -v
+        end
+        return v
+    end
+
+    // IEEE-754 exponent bit-seeded Newton-Raphson f64 square root.
+    // Converges to full 53-bit precision across the entire finite positive range [1e-308 .. 1e+308].
     function _sqrt_f64(x: f64): f64
         if x <= 0.0 then
             return 0.0
         end
-        local y: f64 = x
-        if y < 1.0 then
-            y = 1.0
-        end
+        local xp: *const u64 = (&x as *const f64) as *const u64
+        local bits: u64 = xp.*
+        local seed_bits: u64 = (bits >> 1) + 0x1FF8000000000000
+        local sp: *const f64 = (&seed_bits as *const u64) as *const f64
+        local y: f64 = sp.*
         local i: u32 = 0
-        while i < 24 do
+        while i < 8 do
             y = 0.5 * (y + x / y)
             i = i + 1
         end
@@ -110,6 +119,9 @@ region text
             return 0
         end
         local total: u64 = (w as u64) * (h as u64)
+        if total > 0x3FFFFFFF then
+            return 0
+        end
         local count: u64 = 0
         local i: u64 = 0
         while i < total do
@@ -123,7 +135,8 @@ region text
     end
 
     // 12-step binary search on alpha scale [0.25 .. 4.0] so mip alpha-test coverage
-    // matches target_cov_num / target_cov_den.
+    // matches target_cov_num / target_cov_den. Preserves alphas untouched if scale=1.0
+    // already matches, and tracks the best tested scale (tie-breaking closest to 1.0).
     export function preserve_alpha_coverage(
         rgba: *u8,
         w: u32,
@@ -132,13 +145,31 @@ region text
         target_cov_den: u64,
         alpha_ref_u8: u8
     ): i64
-        if rgba == nil or w == 0 or h == 0 or target_cov_den == 0 then
+        if rgba == nil or w == 0 or h == 0 or target_cov_den == 0 or alpha_ref_u8 == 0 then
+            return tex.ERR_INVAL
+        end
+        if target_cov_num > target_cov_den then
             return tex.ERR_INVAL
         end
 
         local total: u64 = (w as u64) * (h as u64)
+        if total > 0x3FFFFFFF then
+            return tex.ERR_INVAL
+        end
+
         local target_cov: f64 = (target_cov_num as f64) / (target_cov_den as f64)
         local ref_f: f64 = (alpha_ref_u8 as u32) as f64
+
+        // Check unscaled (1.0) coverage first: if already exact, leave alphas untouched.
+        local cur_cnt: u64 = measure_alpha_coverage(rgba as *const u8, w, h, alpha_ref_u8)
+        local cur_cov: f64 = (cur_cnt as f64) / (total as f64)
+        local cur_err: f64 = _abs_f64(cur_cov - target_cov)
+        if cur_err == 0.0 then
+            return tex.OK
+        end
+
+        local best_scale: f64 = 1.0
+        local best_err: f64 = cur_err
 
         local lo: f64 = 0.25
         local hi: f64 = 4.0
@@ -159,6 +190,11 @@ region text
                 i = i + 1
             end
             local cov: f64 = (pass_cnt as f64) / (total as f64)
+            local err: f64 = _abs_f64(cov - target_cov)
+            if err < best_err or (err == best_err and _abs_f64(mid - 1.0) < _abs_f64(best_scale - 1.0)) then
+                best_err = err
+                best_scale = mid
+            end
             if cov < target_cov then
                 lo = mid
             else
@@ -167,11 +203,14 @@ region text
             step = step + 1
         end
 
-        local final_scale: f64 = 0.5 * (lo + hi)
+        if best_scale == 1.0 then
+            return tex.OK
+        end
+
         local j: u64 = 0
         while j < total do
             local ap: *u8 = _ptr_mut_add(rgba, j * 4 + 3)
-            local a_val: f64 = ((ap.* as u32) as f64) * final_scale + 0.5
+            local a_val: f64 = ((ap.* as u32) as f64) * best_scale + 0.5
             ap.* = _clamp_u8_f64(a_val)
             j = j + 1
         end
@@ -190,6 +229,9 @@ region text
         alpha_ref_u8: u8
     ): i64
         if src_rgba == nil or dst_rgba == nil or src_w == 0 or src_h == 0 then
+            return tex.ERR_INVAL
+        end
+        if (src_w as u64) * (src_h as u64) > 0x3FFFFFFF then
             return tex.ERR_INVAL
         end
         if mode > TEX_MIP_ALPHA_COVERAGE then
@@ -407,14 +449,17 @@ region text
                         ty = ty + 1
                     end
 
-                    local len: f64 = _sqrt_f64(sum_x * sum_x + sum_y * sum_y + sum_z * sum_z)
+                    local avg_x: f64 = sum_x / sum_w
+                    local avg_y: f64 = sum_y / sum_w
+                    local avg_z: f64 = sum_z / sum_w
+                    local len: f64 = _sqrt_f64(avg_x * avg_x + avg_y * avg_y + avg_z * avg_z)
                     local ox: f64 = 0.0
                     local oy: f64 = 0.0
                     local oz: f64 = 1.0
                     if len >= 1.0e-6 then
-                        ox = sum_x / len
-                        oy = sum_y / len
-                        oz = sum_z / len
+                        ox = avg_x / len
+                        oy = avg_y / len
+                        oz = avg_z / len
                     end
                     out_r = _clamp_u8_f64((ox * 0.5 + 0.5) * 255.0 + 0.5)
                     out_g = _clamp_u8_f64((oy * 0.5 + 0.5) * 255.0 + 0.5)

@@ -1061,6 +1061,88 @@ region text
             lvl = lvl + 1
         end
 
+        // 7h. Regression (HIGH #1): downsample_mip(..., TEX_MIP_ALPHA_COVERAGE, 128) across
+        // 2 consecutive mips (16x16 -> 8x8 -> 4x4) of a 100% opaque A=255 texture MUST
+        // preserve A == 255 and 100% coverage without crushing alphas!
+        local pi: u64 = 0
+        while pi < 256 do
+            ws.rgba_a[pi * 4] = 180
+            ws.rgba_a[pi * 4 + 1] = 120
+            ws.rgba_a[pi * 4 + 2] = 60
+            ws.rgba_a[pi * 4 + 3] = 255
+            pi = pi + 1
+        end
+        if tex_mip.downsample_mip(&ws.rgba_a[0], 16, 16, &ws.rgba_b[0], tex_mip.TEX_MIP_ALPHA_COVERAGE, 128) ~= tex.OK then
+            return 720
+        end
+        if tex_mip.measure_alpha_coverage(&ws.rgba_b[0], 8, 8, 128) ~= 64 then
+            return 721
+        end
+        pi = 0
+        while pi < 64 do
+            if ws.rgba_b[pi * 4 + 3] ~= 255 then
+                return 722
+            end
+            pi = pi + 1
+        end
+        if tex_mip.downsample_mip(&ws.rgba_b[0], 8, 8, &ws.rgba_a[0], tex_mip.TEX_MIP_ALPHA_COVERAGE, 128) ~= tex.OK then
+            return 723
+        end
+        if tex_mip.measure_alpha_coverage(&ws.rgba_a[0], 4, 4, 128) ~= 16 then
+            return 724
+        end
+        pi = 0
+        while pi < 16 do
+            if ws.rgba_a[pi * 4 + 3] ~= 255 then
+                return 725
+            end
+            pi = pi + 1
+        end
+
+        // 7i. Regression (HIGH #1 + MEDIUM #3): preserve_alpha_coverage & downsample_mip validation
+        if tex_mip.preserve_alpha_coverage(&ws.rgba_a[0], 4, 4, 1, 2, 0) ~= tex.ERR_INVAL then
+            return 726
+        end
+        if tex_mip.preserve_alpha_coverage(&ws.rgba_a[0], 4, 4, 5, 4, 128) ~= tex.ERR_INVAL then
+            return 727
+        end
+        if tex_mip.preserve_alpha_coverage(&ws.rgba_a[0], 0x10000, 0x10000, 1, 2, 128) ~= tex.ERR_INVAL then
+            return 728
+        end
+        if tex_mip.downsample_mip(&ws.rgba_a[0], 0x10000, 0x10000, &ws.rgba_b[0], tex_mip.TEX_MIP_LINEAR, 128) ~= tex.ERR_INVAL then
+            return 729
+        end
+
+        // 7j. Regression (HIGH #2): Cancelling opposite normals -> exact zero-length fallback (0,0,1) = (128,128,255)
+        // AND large odd 33x33 normal map (scale-invariant avg before sqrt!)
+        // (0,0,1) + (255,255,254) cancel to exact (0, 0, 0) without triggering B==0 Z-derive.
+        chk[0] = 0;   chk[1] = 0;   chk[2] = 1;   chk[3] = 255
+        chk[4] = 255; chk[5] = 255; chk[6] = 254; chk[7] = 255
+        chk[8] = 255; chk[9] = 255; chk[10] = 254; chk[11] = 255
+        chk[12] = 0;  chk[13] = 0;  chk[14] = 1;  chk[15] = 255
+        if tex_mip.downsample_mip(&chk[0], 2, 2, &out1[0], tex_mip.TEX_MIP_NORMAL, 128) ~= tex.OK then
+            return 730
+        end
+        if out1[0] ~= 128 or out1[1] ~= 128 or out1[2] ~= 255 then
+            return 731
+        end
+
+        // 33x33 odd normal map filled with (+0.5, 0, 0.866) -> every 16x16 output pixel must be unit (+0.5, 0, 0.866)
+        pi = 0
+        while pi < 33 * 33 do
+            ws.rgba_a[pi * 4] = 191
+            ws.rgba_a[pi * 4 + 1] = 128
+            ws.rgba_a[pi * 4 + 2] = 238
+            ws.rgba_a[pi * 4 + 3] = 255
+            pi = pi + 1
+        end
+        if tex_mip.downsample_mip(&ws.rgba_a[0], 33, 33, &ws.rgba_b[0], tex_mip.TEX_MIP_NORMAL, 128) ~= tex.OK then
+            return 732
+        end
+        if ws.rgba_b[0] < 190 or ws.rgba_b[0] > 192 or ws.rgba_b[2] < 237 or ws.rgba_b[2] > 239 then
+            return 733
+        end
+
         return 0
     end
 
@@ -1340,6 +1422,102 @@ region text
         local tmp2: *u8 = smem.zero(&bad_bc7[0], 16)
         if tex_codec.decode_bc7(&bad_bc7[0], 16, 4, 4, &bc1_dec[0], 64) ~= tex.ERR_INVAL then
             return 825
+        end
+
+        // 8g. Regression (MEDIUM #4): Illegal ASTC Void-Extent blocks MUST return ERR_INVAL
+        //   (i) reserved bits [11:10] != 0b11 (0xF1FC instead of 0xFDFC)
+        local bad_ve: [16]u8
+        tmp2 = smem.copy(&bad_ve[0], &ve_out[0], 16)
+        bad_ve[1] = 0xF1
+        if tex_codec.decode_astc_4x4(&bad_ve[0], 16, 4, 4, &ve_dec[0], 64) ~= tex.ERR_INVAL then
+            return 826
+        end
+        //   (ii) illegal 2D void-extent coords: min_s (100) >= max_s (50)
+        //   lo = 0xDFC | (100 << 12) | (50 << 25) | (0 << 38) | (100 << 51)
+        local bad_lo: u64 = 0xDFC | ((100 as u64) << 12) | ((50 as u64) << 25) | ((100 as u64) << 51)
+        tmp2 = smem.copy(&bad_ve[0], &ve_out[0], 16)
+        bad_ve[0] = (bad_lo & 0xFF) as u8
+        bad_ve[1] = ((bad_lo >> 8) & 0xFF) as u8
+        bad_ve[2] = ((bad_lo >> 16) & 0xFF) as u8
+        bad_ve[3] = ((bad_lo >> 24) & 0xFF) as u8
+        bad_ve[4] = ((bad_lo >> 32) & 0xFF) as u8
+        bad_ve[5] = ((bad_lo >> 40) & 0xFF) as u8
+        bad_ve[6] = ((bad_lo >> 48) & 0xFF) as u8
+        bad_ve[7] = ((bad_lo >> 56) & 0xFF) as u8
+        if tex_codec.decode_astc_4x4(&bad_ve[0], 16, 4, 4, &ve_dec[0], 64) ~= tex.ERR_INVAL then
+            return 827
+        end
+        //   (iii) valid non-constant 2D void-extent coords: min_s=10 < max_s=20, min_t=5 < max_t=15 -> OK
+        local ok_lo: u64 = 0xDFC | ((10 as u64) << 12) | ((20 as u64) << 25) | ((5 as u64) << 38) | ((15 as u64) << 51)
+        bad_ve[0] = (ok_lo & 0xFF) as u8
+        bad_ve[1] = ((ok_lo >> 8) & 0xFF) as u8
+        bad_ve[2] = ((ok_lo >> 16) & 0xFF) as u8
+        bad_ve[3] = ((ok_lo >> 24) & 0xFF) as u8
+        bad_ve[4] = ((ok_lo >> 32) & 0xFF) as u8
+        bad_ve[5] = ((ok_lo >> 40) & 0xFF) as u8
+        bad_ve[6] = ((ok_lo >> 48) & 0xFF) as u8
+        bad_ve[7] = ((ok_lo >> 56) & 0xFF) as u8
+        if tex_codec.decode_astc_4x4(&bad_ve[0], 16, 4, 4, &ve_dec[0], 64) ~= tex.OK then
+            return 828
+        end
+
+        // 8h. Regression (LOW #7): Known-answer Khronos golden block vectors
+        //   (i) BC1 golden: c0=0xF800 (255,0,0), c1=0x001F (0,0,255), idx=0x000000E4 (0,1,2,3,...)
+        local g_bc1: [8]u8
+        g_bc1[0] = 0x00; g_bc1[1] = 0xF8
+        g_bc1[2] = 0x1F; g_bc1[3] = 0x00
+        g_bc1[4] = 0xE4; g_bc1[5] = 0x00; g_bc1[6] = 0x00; g_bc1[7] = 0x00
+        if tex_codec.decode_bc1(&g_bc1[0], 8, 4, 4, &bc1_dec[0], 64) ~= tex.OK then
+            return 829
+        end
+        // texel 0=(255,0,0,255), texel 1=(0,0,255,255), texel 2=(170,0,85,255), texel 3=(85,0,170,255)
+        if bc1_dec[0] ~= 255 or bc1_dec[2] ~= 0 or bc1_dec[4] ~= 0 or bc1_dec[6] ~= 255 then
+            return 830
+        end
+        if bc1_dec[8] ~= 170 or bc1_dec[10] ~= 85 or bc1_dec[12] ~= 85 or bc1_dec[14] ~= 170 then
+            return 831
+        end
+
+        //   (ii) ASTC CEM 8 blue-contracted golden (v1+v3+v5 < v0+v2+v4):
+        //   mode=0x053, part=0, cem=8, v0=200,v1=100,v2=160,v3=80,v4=120,v5=40, all weights=0 -> e0=((100+40)>>1, (80+40)>>1, 40) = (70, 60, 40)
+        local bc_lo: u64 = 0x053 | ((8 as u64) << 13) | ((200 as u64) << 17) | ((100 as u64) << 25) | ((160 as u64) << 33) | ((80 as u64) << 41) | ((120 as u64) << 49) | (((40 as u64) & 0x7F) << 57)
+        local bc_hi: u64 = 0 // bit 7 of v5 (40) is 0, and all 48 weight bits = 0
+        local g_astc: [16]u8
+        g_astc[0] = (bc_lo & 0xFF) as u8
+        g_astc[1] = ((bc_lo >> 8) & 0xFF) as u8
+        g_astc[2] = ((bc_lo >> 16) & 0xFF) as u8
+        g_astc[3] = ((bc_lo >> 24) & 0xFF) as u8
+        g_astc[4] = ((bc_lo >> 32) & 0xFF) as u8
+        g_astc[5] = ((bc_lo >> 40) & 0xFF) as u8
+        g_astc[6] = ((bc_lo >> 48) & 0xFF) as u8
+        g_astc[7] = ((bc_lo >> 56) & 0xFF) as u8
+        tmp2 = smem.zero(&g_astc[8], 8)
+        if tex_codec.decode_astc_4x4(&g_astc[0], 16, 4, 4, &ve_dec[0], 64) ~= tex.OK then
+            return 832
+        end
+        if ve_dec[0] ~= 70 or ve_dec[1] ~= 60 or ve_dec[2] ~= 40 or ve_dec[3] ~= 255 then
+            return 833
+        end
+
+        //   (iii) BC7 Mode 6 golden: constant block (100, 150, 200, 250) encodes & decodes bit-exact!
+        ci = 0
+        while ci < 16 do
+            cblk[ci * 4] = 100
+            cblk[ci * 4 + 1] = 150
+            cblk[ci * 4 + 2] = 200
+            cblk[ci * 4 + 3] = 250
+            ci = ci + 1
+        end
+        local g_bc7: [16]u8
+        local g7_len, g7_rc = tex_codec.encode_bc7(&cblk[0], 4, 4, &g_bc7[0], 16)
+        if g7_rc ~= tex.OK or g7_len ~= 16 then
+            return 834
+        end
+        if tex_codec.decode_bc7(&g_bc7[0], 16, 4, 4, &ve_dec[0], 64) ~= tex.OK then
+            return 835
+        end
+        if not smem.eq(&ve_dec[0], &cblk[0], 64) then
+            return 836
         end
 
         return 0

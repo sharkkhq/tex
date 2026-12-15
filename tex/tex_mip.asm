@@ -24,6 +24,12 @@ contract _clamp_u8_f64
     clobbers  abi.volatile, flags
     stack_net 0
 end
+contract _abs_f64
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
 contract _sqrt_f64
     inputs    abi.arg0
     outputs   abi.ret0
@@ -196,68 +202,113 @@ _clamp_u8_f64:
         ret
     end
 
-// @hydro-local _sqrt_f64 x f64 src/tex_mip.hydro 36 3 3 0 8 7
-// @hydro-local _sqrt_f64 y f64 src/tex_mip.hydro 40 3 2 0 8 6
-// @hydro-local _sqrt_f64 i u32 src/tex_mip.hydro 44 1 0 0 4 6
-// @loc src/tex_mip.hydro:36
+// @hydro-local _abs_f64 v f64 src/tex_mip.hydro 35 3 2 0 8 7
+// @loc src/tex_mip.hydro:35
 align 4
-_sqrt_f64:
+_abs_f64:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let r_s0 @ abi.s0
-        frame save abi.s0, locals(e0: u64, e1: u64), align 16
             if_arch aarch64
-                fmov d3, @a0
+                fmov d2, @a0
             elseif_arch x86
-                movq xmm3, @a0
+                movq xmm2, @a0
             end
-        // @loc src/tex_mip.hydro:37
+        // @loc src/tex_mip.hydro:36
             if_arch aarch64
                 fmov d1, xzr
             elseif_arch x86
                 xorpd xmm1, xmm1
             end
             if_arch aarch64
-                fcmp d3, d1
-                b.hi .L2
+                fcmp d2, d1
+                b.pl .L2
             elseif_arch x86
-                ucomisd xmm1, xmm3
-                jb .L2
+                ucomisd xmm1, xmm2
+                jbe .L2
             end
-        // @loc src/tex_mip.hydro:38
-            t0 = 0
+        // @loc src/tex_mip.hydro:37
+            if_arch aarch64
+                fmov @t0, d2
+            elseif_arch x86
+                movq @t0, xmm2
+            end
+            t1 = 1
+            t1 <<= 63
+            t0 ~= t1
             r0 := t0
             goto .ret
             .L2:
-        // @loc src/tex_mip.hydro:40
+        // @loc src/tex_mip.hydro:39
             if_arch aarch64
-                fmov d0, d3
+                fmov @t0, d2
             elseif_arch x86
-                movsd xmm0, xmm3
+                movq @t0, xmm2
+            end
+            r0 := t0
+        .ret:
+        ret
+    end
+
+// @hydro-local _sqrt_f64 x f64 src/tex_mip.hydro 44 0 0 0 8 3
+// @hydro-local _sqrt_f64 xp const*u64 src/tex_mip.hydro 48 1 1 0 8 6
+// @hydro-local _sqrt_f64 bits u64 src/tex_mip.hydro 49 1 2 0 8 6
+// @hydro-local _sqrt_f64 seed_bits u64 src/tex_mip.hydro 50 0 0 8 8 2
+// @hydro-local _sqrt_f64 sp const*f64 src/tex_mip.hydro 51 1 3 0 8 6
+// @hydro-local _sqrt_f64 y f64 src/tex_mip.hydro 52 3 2 0 8 6
+// @hydro-local _sqrt_f64 i u32 src/tex_mip.hydro 53 1 0 0 4 6
+// @loc src/tex_mip.hydro:44
+align 4
+_sqrt_f64:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(l0: u64, l3: u64, e0: u64, e1: u64), align 16
+            mem64[stack + frame.l0] = a0
+        // @loc src/tex_mip.hydro:45
+            addr_stack @t1, frame.l0
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
             end
             if_arch aarch64
-                fmov d2, d0
+                fmov d1, xzr
             elseif_arch x86
-                movsd xmm2, xmm0
-            end
-        // @loc src/tex_mip.hydro:41
-            movi @t0, 4607182418800017408
-            if_arch aarch64
-                fmov d1, @t0
-            elseif_arch x86
-                movq xmm1, @t0
+                xorpd xmm1, xmm1
             end
             if_arch aarch64
-                fcmp d2, d1
-                b.pl .L3
+                fcmp d0, d1
+                b.hi .L3
             elseif_arch x86
-                ucomisd xmm1, xmm2
-                jbe .L3
+                ucomisd xmm1, xmm0
+                jb .L3
             end
-        // @loc src/tex_mip.hydro:42
-            movi @t0, 4607182418800017408
+        // @loc src/tex_mip.hydro:46
+            t0 = 0
+            r0 := t0
+            goto .ret
+            .L3:
+        // @loc src/tex_mip.hydro:48
+            addr_stack @t0, frame.l0
+            r_s1 := t0
+        // @loc src/tex_mip.hydro:49
+            t0 = mem64[r_s1]
+            r_s2 := t0
+        // @loc src/tex_mip.hydro:50
+            t0 := r_s2
+            t0 >>= 1
+            movi @t1, 2303591209400008704
+            t0 += t1
+            mem64[stack + frame.l3] = t0
+        // @loc src/tex_mip.hydro:51
+            addr_stack @t0, frame.l3
+            r_s3 := t0
+        // @loc src/tex_mip.hydro:52
+            t0 = mem64[r_s3]
             if_arch aarch64
                 fmov d0, @t0
             elseif_arch x86
@@ -268,15 +319,14 @@ _sqrt_f64:
             elseif_arch x86
                 movsd xmm2, xmm0
             end
-            .L3:
-        // @loc src/tex_mip.hydro:44
+        // @loc src/tex_mip.hydro:53
             r_s0 = 0
-        // @loc src/tex_mip.hydro:45
+        // @loc src/tex_mip.hydro:54
             .L4:
-            if r_s0 >=u 24 then
+            if r_s0 >=u 8 then
                 goto .L5
             end
-        // @loc src/tex_mip.hydro:46
+        // @loc src/tex_mip.hydro:55
             movi @t0, 4602678819172646912
             if_arch aarch64
                 fmov d0, @t0
@@ -300,10 +350,11 @@ _sqrt_f64:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
+            addr_stack @t1, frame.l0
             if_arch aarch64
-                fmov d0, d3
+                ldr d0, [@t1]
             elseif_arch x86
-                movsd xmm0, xmm3
+                movsd xmm0, [@t1]
             end
             if_arch aarch64
                 fdiv d0, d0, d2
@@ -347,14 +398,14 @@ _sqrt_f64:
             elseif_arch x86
                 movsd xmm2, xmm0
             end
-        // @loc src/tex_mip.hydro:47
+        // @loc src/tex_mip.hydro:56
             t0 := r_s0
             t0 += 1
             t0:32 := t0:32
             r_s0 := t0
             goto .L4
             .L5:
-        // @loc src/tex_mip.hydro:49
+        // @loc src/tex_mip.hydro:58
             if_arch aarch64
                 fmov @t0, d2
             elseif_arch x86
@@ -366,14 +417,14 @@ _sqrt_f64:
         ret
     end
 
-// @hydro-local _srgb_to_linear c u8 src/tex_mip.hydro 54 1 1 0 1 7
-// @hydro-local _srgb_to_linear s f64 src/tex_mip.hydro 61 0 0 0 8 2
-// @hydro-local _srgb_to_linear u f64 src/tex_mip.hydro 65 3 5 0 8 6
-// @hydro-local _srgb_to_linear r f64 src/tex_mip.hydro 66 3 2 0 8 6
-// @hydro-local _srgb_to_linear i u32 src/tex_mip.hydro 67 1 0 0 4 6
-// @hydro-local _srgb_to_linear r2 f64 src/tex_mip.hydro 69 3 3 0 8 6
-// @hydro-local _srgb_to_linear r4 f64 src/tex_mip.hydro 70 3 4 0 8 6
-// @loc src/tex_mip.hydro:54
+// @hydro-local _srgb_to_linear c u8 src/tex_mip.hydro 63 1 1 0 1 7
+// @hydro-local _srgb_to_linear s f64 src/tex_mip.hydro 70 0 0 0 8 2
+// @hydro-local _srgb_to_linear u f64 src/tex_mip.hydro 74 3 5 0 8 6
+// @hydro-local _srgb_to_linear r f64 src/tex_mip.hydro 75 3 2 0 8 6
+// @hydro-local _srgb_to_linear i u32 src/tex_mip.hydro 76 1 0 0 4 6
+// @hydro-local _srgb_to_linear r2 f64 src/tex_mip.hydro 78 3 3 0 8 6
+// @hydro-local _srgb_to_linear r4 f64 src/tex_mip.hydro 79 3 4 0 8 6
+// @loc src/tex_mip.hydro:63
 align 4
 _srgb_to_linear:
     do
@@ -384,21 +435,21 @@ _srgb_to_linear:
         frame save abi.s0, abi.s1, locals(l1: u64, e0: u64, e1: u64), align 16
             r_s1 := a0
             r_s1 = zext8(r_s1)
-        // @loc src/tex_mip.hydro:55
+        // @loc src/tex_mip.hydro:64
             if r_s1 == 0 then
-        // @loc src/tex_mip.hydro:56
+        // @loc src/tex_mip.hydro:65
             t0 = 0
             r0 := t0
             goto .ret
             end
-        // @loc src/tex_mip.hydro:58
+        // @loc src/tex_mip.hydro:67
             if r_s1 == 255 then
-        // @loc src/tex_mip.hydro:59
+        // @loc src/tex_mip.hydro:68
             movi @t0, 4607182418800017408
             r0 := t0
             goto .ret
             end
-        // @loc src/tex_mip.hydro:61
+        // @loc src/tex_mip.hydro:70
             t0 := r_s1
             t0:32 := t0:32
             if_arch aarch64
@@ -430,7 +481,7 @@ _srgb_to_linear:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:62
+        // @loc src/tex_mip.hydro:71
             addr_stack @t1, frame.l1
             if_arch aarch64
                 ldr d0, [@t1]
@@ -450,7 +501,7 @@ _srgb_to_linear:
                 ucomisd xmm1, xmm0
                 jb .L6
             end
-        // @loc src/tex_mip.hydro:63
+        // @loc src/tex_mip.hydro:72
             addr_stack @t1, frame.l1
             if_arch aarch64
                 ldr d0, [@t1]
@@ -476,7 +527,7 @@ _srgb_to_linear:
             r0 := t0
             goto .ret
             .L6:
-        // @loc src/tex_mip.hydro:65
+        // @loc src/tex_mip.hydro:74
             addr_stack @t1, frame.l1
             if_arch aarch64
                 ldr d0, [@t1]
@@ -510,7 +561,7 @@ _srgb_to_linear:
             elseif_arch x86
                 movsd xmm5, xmm0
             end
-        // @loc src/tex_mip.hydro:66
+        // @loc src/tex_mip.hydro:75
             movi @t0, 4605380978949069210
             if_arch aarch64
                 fmov d0, @t0
@@ -522,14 +573,14 @@ _srgb_to_linear:
             elseif_arch x86
                 movsd xmm2, xmm0
             end
-        // @loc src/tex_mip.hydro:67
+        // @loc src/tex_mip.hydro:76
             r_s0 = 0
-        // @loc src/tex_mip.hydro:68
+        // @loc src/tex_mip.hydro:77
             .L7:
             if r_s0 >=u 14 then
                 goto .L8
             end
-        // @loc src/tex_mip.hydro:69
+        // @loc src/tex_mip.hydro:78
             if_arch aarch64
                 fmov d0, d2
             elseif_arch x86
@@ -545,7 +596,7 @@ _srgb_to_linear:
             elseif_arch x86
                 movsd xmm3, xmm0
             end
-        // @loc src/tex_mip.hydro:70
+        // @loc src/tex_mip.hydro:79
             if_arch aarch64
                 fmov d0, d3
             elseif_arch x86
@@ -561,7 +612,7 @@ _srgb_to_linear:
             elseif_arch x86
                 movsd xmm4, xmm0
             end
-        // @loc src/tex_mip.hydro:71
+        // @loc src/tex_mip.hydro:80
             movi @t0, 4596373779694328218
             if_arch aarch64
                 fmov d0, @t0
@@ -638,14 +689,14 @@ _srgb_to_linear:
             elseif_arch x86
                 movsd xmm2, xmm0
             end
-        // @loc src/tex_mip.hydro:72
+        // @loc src/tex_mip.hydro:81
             t0 := r_s0
             t0 += 1
             t0:32 := t0:32
             r_s0 := t0
             goto .L7
             .L8:
-        // @loc src/tex_mip.hydro:74
+        // @loc src/tex_mip.hydro:83
             if_arch aarch64
                 fmov d0, d5
             elseif_arch x86
@@ -677,12 +728,12 @@ _srgb_to_linear:
         ret
     end
 
-// @hydro-local _linear_to_srgb lin f64 src/tex_mip.hydro 79 1 2 0 8 7
-// @hydro-local _linear_to_srgb s f64 src/tex_mip.hydro 86 1 4 0 8 6
-// @hydro-local _linear_to_srgb q f64 src/tex_mip.hydro 90 1 3 0 8 6
-// @hydro-local _linear_to_srgb t f64 src/tex_mip.hydro 91 1 1 0 8 6
-// @hydro-local _linear_to_srgb i u32 src/tex_mip.hydro 92 1 0 0 4 6
-// @loc src/tex_mip.hydro:79
+// @hydro-local _linear_to_srgb lin f64 src/tex_mip.hydro 88 1 2 0 8 7
+// @hydro-local _linear_to_srgb s f64 src/tex_mip.hydro 95 1 4 0 8 6
+// @hydro-local _linear_to_srgb q f64 src/tex_mip.hydro 99 1 3 0 8 6
+// @hydro-local _linear_to_srgb t f64 src/tex_mip.hydro 100 1 1 0 8 6
+// @hydro-local _linear_to_srgb i u32 src/tex_mip.hydro 101 1 0 0 4 6
+// @loc src/tex_mip.hydro:88
 align 4
 _linear_to_srgb:
     do
@@ -692,7 +743,7 @@ _linear_to_srgb:
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64), align 16
             r_s2 := a0
-        // @loc src/tex_mip.hydro:80
+        // @loc src/tex_mip.hydro:89
             t0 := r_s2
             if_arch aarch64
                 fmov d0, @t0
@@ -711,12 +762,12 @@ _linear_to_srgb:
                 ucomisd xmm1, xmm0
                 jb .L9
             end
-        // @loc src/tex_mip.hydro:81
+        // @loc src/tex_mip.hydro:90
             t0 = 0
             r0 := t0
             goto .ret
             .L9:
-        // @loc src/tex_mip.hydro:83
+        // @loc src/tex_mip.hydro:92
             t0 := r_s2
             if_arch aarch64
                 fmov d0, @t0
@@ -736,15 +787,15 @@ _linear_to_srgb:
                 ucomisd xmm0, xmm1
                 jb .L10
             end
-        // @loc src/tex_mip.hydro:84
+        // @loc src/tex_mip.hydro:93
             t0 = 255
             r0 := t0
             goto .ret
             .L10:
-        // @loc src/tex_mip.hydro:86
+        // @loc src/tex_mip.hydro:95
             t0 = 0
             r_s4 := t0
-        // @loc src/tex_mip.hydro:87
+        // @loc src/tex_mip.hydro:96
             t0 := r_s2
             if_arch aarch64
                 fmov d0, @t0
@@ -764,7 +815,7 @@ _linear_to_srgb:
                 ucomisd xmm1, xmm0
                 jb .L11
             end
-        // @loc src/tex_mip.hydro:88
+        // @loc src/tex_mip.hydro:97
             movi @t0, 4623462931452961751
             if_arch aarch64
                 fmov d0, @t0
@@ -790,7 +841,7 @@ _linear_to_srgb:
             r_s4 := t0
             goto .L12
             .L11:
-        // @loc src/tex_mip.hydro:90
+        // @loc src/tex_mip.hydro:99
             a0 := r_s2
             invoke _sqrt_f64
             t0 := r0
@@ -798,17 +849,17 @@ _linear_to_srgb:
             invoke _sqrt_f64
             t0 := r0
             r_s3 := t0
-        // @loc src/tex_mip.hydro:91
+        // @loc src/tex_mip.hydro:100
             movi @t0, 4605380978949069210
             r_s1 := t0
-        // @loc src/tex_mip.hydro:92
+        // @loc src/tex_mip.hydro:101
             r_s0 = 0
-        // @loc src/tex_mip.hydro:93
+        // @loc src/tex_mip.hydro:102
             .L13:
             if r_s0 >=u 12 then
                 goto .L14
             end
-        // @loc src/tex_mip.hydro:94
+        // @loc src/tex_mip.hydro:103
             movi @t0, 4611686018427387904
             if_arch aarch64
                 fmov d0, @t0
@@ -910,14 +961,14 @@ _linear_to_srgb:
                 movq @t0, xmm0
             end
             r_s1 := t0
-        // @loc src/tex_mip.hydro:95
+        // @loc src/tex_mip.hydro:104
             t0 := r_s0
             t0 += 1
             t0:32 := t0:32
             r_s0 := t0
             goto .L13
             .L14:
-        // @loc src/tex_mip.hydro:97
+        // @loc src/tex_mip.hydro:106
             movi @t0, 4607430116779522785
             if_arch aarch64
                 fmov d0, @t0
@@ -992,7 +1043,7 @@ _linear_to_srgb:
             end
             r_s4 := t0
             .L12:
-        // @loc src/tex_mip.hydro:99
+        // @loc src/tex_mip.hydro:108
             t0 := r_s4
             if_arch aarch64
                 fmov d0, @t0
@@ -1033,15 +1084,15 @@ _linear_to_srgb:
         ret
     end
 
-// @hydro-local measure_alpha_coverage rgba const*u8 src/tex_mip.hydro 104 1 3 0 8 7
-// @hydro-local measure_alpha_coverage w u32 src/tex_mip.hydro 105 0 0 0 4 3
-// @hydro-local measure_alpha_coverage h u32 src/tex_mip.hydro 106 0 0 8 4 3
-// @hydro-local measure_alpha_coverage alpha_ref_u8 u8 src/tex_mip.hydro 107 1 4 0 1 7
-// @hydro-local measure_alpha_coverage total u64 src/tex_mip.hydro 112 0 0 16 8 2
-// @hydro-local measure_alpha_coverage count u64 src/tex_mip.hydro 113 1 1 0 8 6
-// @hydro-local measure_alpha_coverage i u64 src/tex_mip.hydro 114 1 0 0 8 6
-// @hydro-local measure_alpha_coverage a u8 src/tex_mip.hydro 116 1 2 0 1 6
-// @loc src/tex_mip.hydro:103
+// @hydro-local measure_alpha_coverage rgba const*u8 src/tex_mip.hydro 113 1 3 0 8 7
+// @hydro-local measure_alpha_coverage w u32 src/tex_mip.hydro 114 0 0 0 4 3
+// @hydro-local measure_alpha_coverage h u32 src/tex_mip.hydro 115 0 0 8 4 3
+// @hydro-local measure_alpha_coverage alpha_ref_u8 u8 src/tex_mip.hydro 116 0 0 16 1 3
+// @hydro-local measure_alpha_coverage total u64 src/tex_mip.hydro 121 1 4 0 8 6
+// @hydro-local measure_alpha_coverage count u64 src/tex_mip.hydro 125 1 1 0 8 6
+// @hydro-local measure_alpha_coverage i u64 src/tex_mip.hydro 126 1 0 0 8 6
+// @hydro-local measure_alpha_coverage a u8 src/tex_mip.hydro 128 1 2 0 1 6
+// @loc src/tex_mip.hydro:112
 align 4
 measure_alpha_coverage:
     do
@@ -1049,7 +1100,7 @@ measure_alpha_coverage:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l4: u64, e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, e0: u64, e1: u64), align 16
             r_s3 := a0
             t0 := a1
             t0:32 := t0:32
@@ -1057,9 +1108,10 @@ measure_alpha_coverage:
             t0 := a2
             t0:32 := t0:32
             mem64[stack + frame.l2] = t0
-            r_s4 := a3
-            r_s4 = zext8(r_s4)
-        // @loc src/tex_mip.hydro:109
+            t0 := a3
+            t0 = zext8(t0)
+            mem64[stack + frame.l3] = t0
+        // @loc src/tex_mip.hydro:118
             if r_s3 == 0 then
                 goto .L16
             end
@@ -1072,30 +1124,37 @@ measure_alpha_coverage:
                 goto .L15
             end
             .L16:
-        // @loc src/tex_mip.hydro:110
+        // @loc src/tex_mip.hydro:119
             t0 = 0
             r0 := t0
             goto .ret
             .L15:
-        // @loc src/tex_mip.hydro:112
+        // @loc src/tex_mip.hydro:121
             t0 = mem64[stack + frame.l1]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l2]
             t1 := t0
             t0 = mem64[stack + frame.e0]
             t0 *= t1
-            mem64[stack + frame.l4] = t0
-        // @loc src/tex_mip.hydro:113
+            r_s4 := t0
+        // @loc src/tex_mip.hydro:122
+            movi @t0, 1073741823
+            if r_s4 >u t0 then
+        // @loc src/tex_mip.hydro:123
+            t0 = 0
+            r0 := t0
+            goto .ret
+            end
+        // @loc src/tex_mip.hydro:125
             r_s1 = 0
-        // @loc src/tex_mip.hydro:114
+        // @loc src/tex_mip.hydro:126
             r_s0 = 0
-        // @loc src/tex_mip.hydro:115
+        // @loc src/tex_mip.hydro:127
             .L17:
-            t0 = mem64[stack + frame.l4]
-            if r_s0 >=u t0 then
+            if r_s0 >=u r_s4 then
                 goto .L18
             end
-        // @loc src/tex_mip.hydro:116
+        // @loc src/tex_mip.hydro:128
             t0 := r_s0
             t0 <<= 2
             t0 += 3
@@ -1108,20 +1167,21 @@ measure_alpha_coverage:
             t0 += t1
             t0 = mem8[t0]
             r_s2 := t0
-        // @loc src/tex_mip.hydro:117
-            if r_s2 >=u r_s4 then
-        // @loc src/tex_mip.hydro:118
+        // @loc src/tex_mip.hydro:129
+            t0 = mem64[stack + frame.l3]
+            if r_s2 >=u t0 then
+        // @loc src/tex_mip.hydro:130
             t0 := r_s1
             t0 += 1
             r_s1 := t0
             end
-        // @loc src/tex_mip.hydro:120
+        // @loc src/tex_mip.hydro:132
             t0 := r_s0
             t0 += 1
             r_s0 := t0
             goto .L17
             .L18:
-        // @loc src/tex_mip.hydro:122
+        // @loc src/tex_mip.hydro:134
             t0 := r_s1
             r0 := t0
         .ret:
@@ -1129,29 +1189,34 @@ measure_alpha_coverage:
         ret
     end
 
-// @hydro-local preserve_alpha_coverage rgba *u8 src/tex_mip.hydro 128 1 4 0 8 7
-// @hydro-local preserve_alpha_coverage w u32 src/tex_mip.hydro 129 0 0 0 4 3
-// @hydro-local preserve_alpha_coverage h u32 src/tex_mip.hydro 130 0 0 8 4 3
-// @hydro-local preserve_alpha_coverage target_cov_num u64 src/tex_mip.hydro 131 0 0 16 8 3
-// @hydro-local preserve_alpha_coverage target_cov_den u64 src/tex_mip.hydro 132 0 0 24 8 3
-// @hydro-local preserve_alpha_coverage alpha_ref_u8 u8 src/tex_mip.hydro 133 0 0 32 1 3
-// @hydro-local preserve_alpha_coverage total u64 src/tex_mip.hydro 139 1 3 0 8 6
-// @hydro-local preserve_alpha_coverage target_cov f64 src/tex_mip.hydro 140 0 0 40 8 2
-// @hydro-local preserve_alpha_coverage ref_f f64 src/tex_mip.hydro 141 0 0 48 8 2
-// @hydro-local preserve_alpha_coverage lo f64 src/tex_mip.hydro 143 0 0 56 8 2
-// @hydro-local preserve_alpha_coverage hi f64 src/tex_mip.hydro 144 0 0 64 8 2
-// @hydro-local preserve_alpha_coverage step u32 src/tex_mip.hydro 145 0 0 72 4 2
-// @hydro-local preserve_alpha_coverage mid f64 src/tex_mip.hydro 147 0 0 80 8 2
-// @hydro-local preserve_alpha_coverage pass_cnt u64 src/tex_mip.hydro 148 1 1 0 8 6
-// @hydro-local preserve_alpha_coverage i u64 src/tex_mip.hydro 149 1 0 0 8 6
-// @hydro-local preserve_alpha_coverage a u8 src/tex_mip.hydro 151 1 2 0 1 6
-// @hydro-local preserve_alpha_coverage scaled f64 src/tex_mip.hydro 152 0 0 88 8 2
-// @hydro-local preserve_alpha_coverage cov f64 src/tex_mip.hydro 161 0 0 96 8 2
-// @hydro-local preserve_alpha_coverage final_scale f64 src/tex_mip.hydro 170 0 0 104 8 2
-// @hydro-local preserve_alpha_coverage j u64 src/tex_mip.hydro 171 0 0 112 8 2
-// @hydro-local preserve_alpha_coverage ap *u8 src/tex_mip.hydro 173 0 0 120 8 2
-// @hydro-local preserve_alpha_coverage a_val f64 src/tex_mip.hydro 174 0 0 128 8 2
-// @loc src/tex_mip.hydro:127
+// @hydro-local preserve_alpha_coverage rgba *u8 src/tex_mip.hydro 141 1 4 0 8 7
+// @hydro-local preserve_alpha_coverage w u32 src/tex_mip.hydro 142 0 0 0 4 3
+// @hydro-local preserve_alpha_coverage h u32 src/tex_mip.hydro 143 0 0 8 4 3
+// @hydro-local preserve_alpha_coverage target_cov_num u64 src/tex_mip.hydro 144 0 0 16 8 3
+// @hydro-local preserve_alpha_coverage target_cov_den u64 src/tex_mip.hydro 145 0 0 24 8 3
+// @hydro-local preserve_alpha_coverage alpha_ref_u8 u8 src/tex_mip.hydro 146 0 0 32 1 3
+// @hydro-local preserve_alpha_coverage total u64 src/tex_mip.hydro 155 1 3 0 8 6
+// @hydro-local preserve_alpha_coverage target_cov f64 src/tex_mip.hydro 160 0 0 40 8 2
+// @hydro-local preserve_alpha_coverage ref_f f64 src/tex_mip.hydro 161 0 0 48 8 2
+// @hydro-local preserve_alpha_coverage cur_cnt u64 src/tex_mip.hydro 164 0 0 56 8 2
+// @hydro-local preserve_alpha_coverage cur_cov f64 src/tex_mip.hydro 165 0 0 64 8 2
+// @hydro-local preserve_alpha_coverage cur_err f64 src/tex_mip.hydro 166 0 0 72 8 2
+// @hydro-local preserve_alpha_coverage best_scale f64 src/tex_mip.hydro 171 0 0 80 8 2
+// @hydro-local preserve_alpha_coverage best_err f64 src/tex_mip.hydro 172 0 0 88 8 2
+// @hydro-local preserve_alpha_coverage lo f64 src/tex_mip.hydro 174 0 0 96 8 2
+// @hydro-local preserve_alpha_coverage hi f64 src/tex_mip.hydro 175 0 0 104 8 2
+// @hydro-local preserve_alpha_coverage step u32 src/tex_mip.hydro 176 0 0 112 4 2
+// @hydro-local preserve_alpha_coverage mid f64 src/tex_mip.hydro 178 0 0 120 8 2
+// @hydro-local preserve_alpha_coverage pass_cnt u64 src/tex_mip.hydro 179 1 1 0 8 6
+// @hydro-local preserve_alpha_coverage i u64 src/tex_mip.hydro 180 1 0 0 8 6
+// @hydro-local preserve_alpha_coverage a u8 src/tex_mip.hydro 182 1 2 0 1 6
+// @hydro-local preserve_alpha_coverage scaled f64 src/tex_mip.hydro 183 0 0 128 8 2
+// @hydro-local preserve_alpha_coverage cov f64 src/tex_mip.hydro 192 0 0 136 8 2
+// @hydro-local preserve_alpha_coverage err f64 src/tex_mip.hydro 193 0 0 144 8 2
+// @hydro-local preserve_alpha_coverage j u64 src/tex_mip.hydro 210 0 0 152 8 2
+// @hydro-local preserve_alpha_coverage ap *u8 src/tex_mip.hydro 212 0 0 160 8 2
+// @hydro-local preserve_alpha_coverage a_val f64 src/tex_mip.hydro 213 0 0 168 8 2
+// @loc src/tex_mip.hydro:140
 align 4
 preserve_alpha_coverage:
     do
@@ -1169,7 +1234,7 @@ preserve_alpha_coverage:
             mov @t0, x4
             mov @t1, x5
         end
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, e0: u64, e1: u64), align 16
             mem64[stack + frame.l4] = t0
             t0 := t1
             t0 = zext8(t0)
@@ -1182,7 +1247,7 @@ preserve_alpha_coverage:
             t0:32 := t0:32
             mem64[stack + frame.l2] = t0
             mem64[stack + frame.l3] = a3
-        // @loc src/tex_mip.hydro:135
+        // @loc src/tex_mip.hydro:148
             if r_s4 == 0 then
                 goto .L20
             end
@@ -1195,16 +1260,29 @@ preserve_alpha_coverage:
                 goto .L20
             end
             t0 = mem64[stack + frame.l4]
+            if t0 == 0 then
+                goto .L20
+            end
+            t0 = mem64[stack + frame.l5]
             if t0 ~= 0 then
                 goto .L19
             end
             .L20:
-        // @loc src/tex_mip.hydro:136
+        // @loc src/tex_mip.hydro:149
             movi @t0, 18446744073709551615
             r0 := t0
             goto .ret
             .L19:
-        // @loc src/tex_mip.hydro:139
+        // @loc src/tex_mip.hydro:151
+            t0 = mem64[stack + frame.l3]
+            t1 = mem64[stack + frame.l4]
+            if t0 >u t1 then
+        // @loc src/tex_mip.hydro:152
+            movi @t0, 18446744073709551615
+            r0 := t0
+            goto .ret
+            end
+        // @loc src/tex_mip.hydro:155
             t0 = mem64[stack + frame.l1]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l2]
@@ -1212,7 +1290,15 @@ preserve_alpha_coverage:
             t0 = mem64[stack + frame.e0]
             t0 *= t1
             r_s3 := t0
-        // @loc src/tex_mip.hydro:140
+        // @loc src/tex_mip.hydro:156
+            movi @t0, 1073741823
+            if r_s3 >u t0 then
+        // @loc src/tex_mip.hydro:157
+            movi @t0, 18446744073709551615
+            r0 := t0
+            goto .ret
+            end
+        // @loc src/tex_mip.hydro:160
             t0 = mem64[stack + frame.l3]
             if_arch aarch64
                 ucvtf d0, @t0
@@ -1289,7 +1375,7 @@ preserve_alpha_coverage:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:141
+        // @loc src/tex_mip.hydro:161
             t0 = mem64[stack + frame.l5]
             t0:32 := t0:32
             if_arch aarch64
@@ -1310,25 +1396,85 @@ preserve_alpha_coverage:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:143
-            movi @t0, 4598175219545276416
+        // @loc src/tex_mip.hydro:164
+            t0 := r_s4
+            a0 := t0
+            a1 = mem64[stack + frame.l1]
+            a2 = mem64[stack + frame.l2]
+            a3 = mem64[stack + frame.l5]
+            invoke measure_alpha_coverage
+            t0 := r0
+            mem64[stack + frame.l9] = t0
+        // @loc src/tex_mip.hydro:165
+            t0 = mem64[stack + frame.l9]
+            if_arch aarch64
+                ucvtf d0, @t0
+                fmov @t0, d0
+            elseif_arch x86
+                test @t0, @t0
+                js .L25
+                cvtsi2sd xmm0, @t0
+                jmp .L26
+            .L25:
+                mov @t1, @t0
+                shr @t0, 1
+                and @t1, 1
+                or @t0, @t1
+                cvtsi2sd xmm0, @t0
+                addsd xmm0, xmm0
+            .L26:
+                movq @t0, xmm0
+            end
             if_arch aarch64
                 fmov d0, @t0
             elseif_arch x86
                 movq xmm0, @t0
             end
-            addr_stack @t1, frame.l9
+            addr_stack @t1, frame.e0
             if_arch aarch64
                 str d0, [@t1]
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:144
-            movi @t0, 4616189618054758400
+            t0 := r_s3
+            if_arch aarch64
+                ucvtf d0, @t0
+                fmov @t0, d0
+            elseif_arch x86
+                test @t0, @t0
+                js .L27
+                cvtsi2sd xmm0, @t0
+                jmp .L28
+            .L27:
+                mov @t1, @t0
+                shr @t0, 1
+                and @t1, 1
+                or @t0, @t1
+                cvtsi2sd xmm0, @t0
+                addsd xmm0, xmm0
+            .L28:
+                movq @t0, xmm0
+            end
             if_arch aarch64
                 fmov d0, @t0
             elseif_arch x86
                 movq xmm0, @t0
+            end
+            if_arch aarch64
+                fmov d1, d0
+            elseif_arch x86
+                movsd xmm1, xmm0
+            end
+            addr_stack @t1, frame.e0
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            if_arch aarch64
+                fdiv d0, d0, d1
+            elseif_arch x86
+                divsd xmm0, xmm1
             end
             addr_stack @t1, frame.l10
             if_arch aarch64
@@ -1336,16 +1482,130 @@ preserve_alpha_coverage:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:145
-            t0 = 0
-            mem64[stack + frame.l11] = t0
-        // @loc src/tex_mip.hydro:146
-            .L25:
-            t0 = mem64[stack + frame.l11]
-            if t0 >=u 12 then
-                goto .L26
+        // @loc src/tex_mip.hydro:166
+            addr_stack @t1, frame.l10
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
             end
-        // @loc src/tex_mip.hydro:147
+            addr_stack @t1, frame.l7
+            if_arch aarch64
+                ldr d1, [@t1]
+            elseif_arch x86
+                movsd xmm1, [@t1]
+            end
+            if_arch aarch64
+                fsub d0, d0, d1
+            elseif_arch x86
+                subsd xmm0, xmm1
+            end
+            if_arch aarch64
+                fmov @t0, d0
+            elseif_arch x86
+                movq @t0, xmm0
+            end
+            a0 := t0
+            invoke _abs_f64
+            t0 := r0
+            if_arch aarch64
+                fmov d0, @t0
+            elseif_arch x86
+                movq xmm0, @t0
+            end
+            addr_stack @t1, frame.l11
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:167
+            addr_stack @t1, frame.l11
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            if_arch aarch64
+                fmov d1, xzr
+            elseif_arch x86
+                xorpd xmm1, xmm1
+            end
+            if_arch aarch64
+                fcmp d0, d1
+                b.ne .L29
+            elseif_arch x86
+                ucomisd xmm0, xmm1
+                jp .L29
+                jne .L29
+            end
+        // @loc src/tex_mip.hydro:168
+            t0 = 0
+            r0 := t0
+            goto .ret
+            .L29:
+        // @loc src/tex_mip.hydro:171
+            movi @t0, 4607182418800017408
+            if_arch aarch64
+                fmov d0, @t0
+            elseif_arch x86
+                movq xmm0, @t0
+            end
+            addr_stack @t1, frame.l12
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:172
+            addr_stack @t1, frame.l11
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l13
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:174
+            movi @t0, 4598175219545276416
+            if_arch aarch64
+                fmov d0, @t0
+            elseif_arch x86
+                movq xmm0, @t0
+            end
+            addr_stack @t1, frame.l14
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:175
+            movi @t0, 4616189618054758400
+            if_arch aarch64
+                fmov d0, @t0
+            elseif_arch x86
+                movq xmm0, @t0
+            end
+            addr_stack @t1, frame.l15
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:176
+            t0 = 0
+            mem64[stack + frame.l16] = t0
+        // @loc src/tex_mip.hydro:177
+            .L30:
+            t0 = mem64[stack + frame.l16]
+            if t0 >=u 12 then
+                goto .L31
+            end
+        // @loc src/tex_mip.hydro:178
             movi @t0, 4602678819172646912
             if_arch aarch64
                 fmov d0, @t0
@@ -1358,13 +1618,13 @@ preserve_alpha_coverage:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-            addr_stack @t1, frame.l9
+            addr_stack @t1, frame.l14
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
                 movsd xmm0, [@t1]
             end
-            addr_stack @t1, frame.l10
+            addr_stack @t1, frame.l15
             if_arch aarch64
                 ldr d1, [@t1]
             elseif_arch x86
@@ -1391,22 +1651,22 @@ preserve_alpha_coverage:
             elseif_arch x86
                 mulsd xmm0, xmm1
             end
-            addr_stack @t1, frame.l12
+            addr_stack @t1, frame.l17
             if_arch aarch64
                 str d0, [@t1]
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:148
+        // @loc src/tex_mip.hydro:179
             r_s1 = 0
-        // @loc src/tex_mip.hydro:149
+        // @loc src/tex_mip.hydro:180
             r_s0 = 0
-        // @loc src/tex_mip.hydro:150
-            .L27:
+        // @loc src/tex_mip.hydro:181
+            .L32:
             if r_s0 >=u r_s3 then
-                goto .L28
+                goto .L33
             end
-        // @loc src/tex_mip.hydro:151
+        // @loc src/tex_mip.hydro:182
             t0 := r_s0
             t0 <<= 2
             t0 += 3
@@ -1419,7 +1679,7 @@ preserve_alpha_coverage:
             t0 += t1
             t0 = mem8[t0]
             r_s2 := t0
-        // @loc src/tex_mip.hydro:152
+        // @loc src/tex_mip.hydro:183
             t0 := r_s2
             t0:32 := t0:32
             if_arch aarch64
@@ -1434,7 +1694,7 @@ preserve_alpha_coverage:
             elseif_arch x86
                 movq xmm0, @t0
             end
-            addr_stack @t1, frame.l12
+            addr_stack @t1, frame.l17
             if_arch aarch64
                 ldr d1, [@t1]
             elseif_arch x86
@@ -1456,14 +1716,14 @@ preserve_alpha_coverage:
             elseif_arch x86
                 addsd xmm0, xmm1
             end
-            addr_stack @t1, frame.l16
+            addr_stack @t1, frame.l21
             if_arch aarch64
                 str d0, [@t1]
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:153
-            addr_stack @t1, frame.l16
+        // @loc src/tex_mip.hydro:184
+            addr_stack @t1, frame.l21
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
@@ -1477,27 +1737,27 @@ preserve_alpha_coverage:
             end
             if_arch aarch64
                 fcmp d0, d1
-                b.le .L29
+                b.le .L34
             elseif_arch x86
                 ucomisd xmm0, xmm1
-                jbe .L29
+                jbe .L34
             end
-        // @loc src/tex_mip.hydro:154
+        // @loc src/tex_mip.hydro:185
             movi @t0, 4643176031446892544
             if_arch aarch64
                 fmov d0, @t0
             elseif_arch x86
                 movq xmm0, @t0
             end
-            addr_stack @t1, frame.l16
+            addr_stack @t1, frame.l21
             if_arch aarch64
                 str d0, [@t1]
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-            .L29:
-        // @loc src/tex_mip.hydro:156
-            t0 = mem64[stack + frame.l16]
+            .L34:
+        // @loc src/tex_mip.hydro:187
+            t0 = mem64[stack + frame.l21]
             if_arch aarch64
                 fmov d0, @t0
                 fcvtzs @t0, d0
@@ -1526,40 +1786,40 @@ preserve_alpha_coverage:
             end
             if_arch aarch64
                 fcmp d0, d1
-                b.lt .L30
+                b.lt .L35
             elseif_arch x86
                 ucomisd xmm0, xmm1
-                jb .L30
+                jb .L35
             end
-        // @loc src/tex_mip.hydro:157
+        // @loc src/tex_mip.hydro:188
             t0 := r_s1
             t0 += 1
             r_s1 := t0
-            .L30:
-        // @loc src/tex_mip.hydro:159
+            .L35:
+        // @loc src/tex_mip.hydro:190
             t0 := r_s0
             t0 += 1
             r_s0 := t0
-            goto .L27
-            .L28:
-        // @loc src/tex_mip.hydro:161
+            goto .L32
+            .L33:
+        // @loc src/tex_mip.hydro:192
             t0 := r_s1
             if_arch aarch64
                 ucvtf d0, @t0
                 fmov @t0, d0
             elseif_arch x86
                 test @t0, @t0
-                js .L31
+                js .L36
                 cvtsi2sd xmm0, @t0
-                jmp .L32
-            .L31:
+                jmp .L37
+            .L36:
                 mov @t1, @t0
                 shr @t0, 1
                 and @t1, 1
                 or @t0, @t1
                 cvtsi2sd xmm0, @t0
                 addsd xmm0, xmm0
-            .L32:
+            .L37:
                 movq @t0, xmm0
             end
             if_arch aarch64
@@ -1579,17 +1839,17 @@ preserve_alpha_coverage:
                 fmov @t0, d0
             elseif_arch x86
                 test @t0, @t0
-                js .L33
+                js .L38
                 cvtsi2sd xmm0, @t0
-                jmp .L34
-            .L33:
+                jmp .L39
+            .L38:
                 mov @t1, @t0
                 shr @t0, 1
                 and @t1, 1
                 or @t0, @t1
                 cvtsi2sd xmm0, @t0
                 addsd xmm0, xmm0
-            .L34:
+            .L39:
                 movq @t0, xmm0
             end
             if_arch aarch64
@@ -1613,14 +1873,14 @@ preserve_alpha_coverage:
             elseif_arch x86
                 divsd xmm0, xmm1
             end
-            addr_stack @t1, frame.l17
+            addr_stack @t1, frame.l22
             if_arch aarch64
                 str d0, [@t1]
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:162
-            addr_stack @t1, frame.l17
+        // @loc src/tex_mip.hydro:193
+            addr_stack @t1, frame.l22
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
@@ -1633,50 +1893,94 @@ preserve_alpha_coverage:
                 movsd xmm1, [@t1]
             end
             if_arch aarch64
+                fsub d0, d0, d1
+            elseif_arch x86
+                subsd xmm0, xmm1
+            end
+            if_arch aarch64
+                fmov @t0, d0
+            elseif_arch x86
+                movq @t0, xmm0
+            end
+            a0 := t0
+            invoke _abs_f64
+            t0 := r0
+            if_arch aarch64
+                fmov d0, @t0
+            elseif_arch x86
+                movq xmm0, @t0
+            end
+            addr_stack @t1, frame.l23
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:194
+            addr_stack @t1, frame.l23
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l13
+            if_arch aarch64
+                ldr d1, [@t1]
+            elseif_arch x86
+                movsd xmm1, [@t1]
+            end
+            if_arch aarch64
                 fcmp d0, d1
-                b.pl .L35
+                b.mi .L41
             elseif_arch x86
                 ucomisd xmm1, xmm0
-                jbe .L35
+                ja .L41
             end
-        // @loc src/tex_mip.hydro:163
-            addr_stack @t1, frame.l12
+            addr_stack @t1, frame.l23
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
                 movsd xmm0, [@t1]
             end
-            addr_stack @t1, frame.l9
+            addr_stack @t1, frame.l13
             if_arch aarch64
-                str d0, [@t1]
+                ldr d1, [@t1]
             elseif_arch x86
-                movsd [@t1], xmm0
+                movsd xmm1, [@t1]
             end
-            goto .L36
-            .L35:
-        // @loc src/tex_mip.hydro:165
-            addr_stack @t1, frame.l12
+            if_arch aarch64
+                fcmp d0, d1
+                b.ne .L40
+            elseif_arch x86
+                ucomisd xmm0, xmm1
+                jp .L40
+                jne .L40
+            end
+            addr_stack @t1, frame.l17
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
                 movsd xmm0, [@t1]
             end
-            addr_stack @t1, frame.l10
+            movi @t0, 4607182418800017408
             if_arch aarch64
-                str d0, [@t1]
+                fmov d1, @t0
             elseif_arch x86
-                movsd [@t1], xmm0
+                movq xmm1, @t0
             end
-            .L36:
-        // @loc src/tex_mip.hydro:167
-            t0 = mem64[stack + frame.l11]
-            t0 += 1
-            t0:32 := t0:32
-            mem64[stack + frame.l11] = t0
-            goto .L25
-            .L26:
-        // @loc src/tex_mip.hydro:170
-            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fsub d0, d0, d1
+            elseif_arch x86
+                subsd xmm0, xmm1
+            end
+            if_arch aarch64
+                fmov @t0, d0
+            elseif_arch x86
+                movq @t0, xmm0
+            end
+            a0 := t0
+            invoke _abs_f64
+            t0 := r0
             if_arch aarch64
                 fmov d0, @t0
             elseif_arch x86
@@ -1688,22 +1992,35 @@ preserve_alpha_coverage:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-            addr_stack @t1, frame.l9
+            addr_stack @t1, frame.l12
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
                 movsd xmm0, [@t1]
             end
-            addr_stack @t1, frame.l10
+            movi @t0, 4607182418800017408
             if_arch aarch64
-                ldr d1, [@t1]
+                fmov d1, @t0
             elseif_arch x86
-                movsd xmm1, [@t1]
+                movq xmm1, @t0
             end
             if_arch aarch64
-                fadd d0, d0, d1
+                fsub d0, d0, d1
             elseif_arch x86
-                addsd xmm0, xmm1
+                subsd xmm0, xmm1
+            end
+            if_arch aarch64
+                fmov @t0, d0
+            elseif_arch x86
+                movq @t0, xmm0
+            end
+            a0 := t0
+            invoke _abs_f64
+            t0 := r0
+            if_arch aarch64
+                fmov d0, @t0
+            elseif_arch x86
+                movq xmm0, @t0
             end
             if_arch aarch64
                 fmov d1, d0
@@ -1717,27 +2034,133 @@ preserve_alpha_coverage:
                 movsd xmm0, [@t1]
             end
             if_arch aarch64
-                fmul d0, d0, d1
+                fcmp d0, d1
+                b.pl .L40
             elseif_arch x86
-                mulsd xmm0, xmm1
+                ucomisd xmm1, xmm0
+                jbe .L40
             end
-            addr_stack @t1, frame.l18
+            .L41:
+        // @loc src/tex_mip.hydro:195
+            addr_stack @t1, frame.l23
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l13
             if_arch aarch64
                 str d0, [@t1]
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:171
-            t0 = 0
-            mem64[stack + frame.l19] = t0
-        // @loc src/tex_mip.hydro:172
-            .L37:
-            t0 = mem64[stack + frame.l19]
-            if t0 >=u r_s3 then
-                goto .L38
+        // @loc src/tex_mip.hydro:196
+            addr_stack @t1, frame.l17
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
             end
-        // @loc src/tex_mip.hydro:173
-            t0 = mem64[stack + frame.l19]
+            addr_stack @t1, frame.l12
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+            .L40:
+        // @loc src/tex_mip.hydro:198
+            addr_stack @t1, frame.l22
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l7
+            if_arch aarch64
+                ldr d1, [@t1]
+            elseif_arch x86
+                movsd xmm1, [@t1]
+            end
+            if_arch aarch64
+                fcmp d0, d1
+                b.pl .L42
+            elseif_arch x86
+                ucomisd xmm1, xmm0
+                jbe .L42
+            end
+        // @loc src/tex_mip.hydro:199
+            addr_stack @t1, frame.l17
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l14
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+            goto .L43
+            .L42:
+        // @loc src/tex_mip.hydro:201
+            addr_stack @t1, frame.l17
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l15
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+            .L43:
+        // @loc src/tex_mip.hydro:203
+            t0 = mem64[stack + frame.l16]
+            t0 += 1
+            t0:32 := t0:32
+            mem64[stack + frame.l16] = t0
+            goto .L30
+            .L31:
+        // @loc src/tex_mip.hydro:206
+            addr_stack @t1, frame.l12
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            movi @t0, 4607182418800017408
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fcmp d0, d1
+                b.ne .L44
+            elseif_arch x86
+                ucomisd xmm0, xmm1
+                jp .L44
+                jne .L44
+            end
+        // @loc src/tex_mip.hydro:207
+            t0 = 0
+            r0 := t0
+            goto .ret
+            .L44:
+        // @loc src/tex_mip.hydro:210
+            t0 = 0
+            mem64[stack + frame.l24] = t0
+        // @loc src/tex_mip.hydro:211
+            .L45:
+            t0 = mem64[stack + frame.l24]
+            if t0 >=u r_s3 then
+                goto .L46
+            end
+        // @loc src/tex_mip.hydro:212
+            t0 = mem64[stack + frame.l24]
             t0 <<= 2
             t0 += 3
             mem64[stack + frame.e0] = t0
@@ -1747,9 +2170,9 @@ preserve_alpha_coverage:
             t1 := t0
             t0 = mem64[stack + frame.e1]
             t0 += t1
-            mem64[stack + frame.l20] = t0
-        // @loc src/tex_mip.hydro:174
-            t0 = mem64[stack + frame.l20]
+            mem64[stack + frame.l25] = t0
+        // @loc src/tex_mip.hydro:213
+            t0 = mem64[stack + frame.l25]
             t0 = mem8[t0]
             t0:32 := t0:32
             if_arch aarch64
@@ -1764,7 +2187,7 @@ preserve_alpha_coverage:
             elseif_arch x86
                 movq xmm0, @t0
             end
-            addr_stack @t1, frame.l18
+            addr_stack @t1, frame.l12
             if_arch aarch64
                 ldr d1, [@t1]
             elseif_arch x86
@@ -1786,28 +2209,28 @@ preserve_alpha_coverage:
             elseif_arch x86
                 addsd xmm0, xmm1
             end
-            addr_stack @t1, frame.l21
+            addr_stack @t1, frame.l26
             if_arch aarch64
                 str d0, [@t1]
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:175
-            t0 = mem64[stack + frame.l20]
+        // @loc src/tex_mip.hydro:214
+            t0 = mem64[stack + frame.l25]
             mem64[stack + frame.e0] = t0
-            a0 = mem64[stack + frame.l21]
+            a0 = mem64[stack + frame.l26]
             invoke _clamp_u8_f64
             t0 := r0
             t0 = zext8(t0)
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc src/tex_mip.hydro:176
-            t0 = mem64[stack + frame.l19]
+        // @loc src/tex_mip.hydro:215
+            t0 = mem64[stack + frame.l24]
             t0 += 1
-            mem64[stack + frame.l19] = t0
-            goto .L37
-            .L38:
-        // @loc src/tex_mip.hydro:179
+            mem64[stack + frame.l24] = t0
+            goto .L45
+            .L46:
+        // @loc src/tex_mip.hydro:218
             t0 = 0
             r0 := t0
         .ret:
@@ -1815,89 +2238,92 @@ preserve_alpha_coverage:
         ret
     end
 
-// @hydro-local downsample_mip src_rgba const*u8 src/tex_mip.hydro 185 1 0 0 8 7
-// @hydro-local downsample_mip src_w u32 src/tex_mip.hydro 186 1 1 0 4 7
-// @hydro-local downsample_mip src_h u32 src/tex_mip.hydro 187 1 2 0 4 7
-// @hydro-local downsample_mip dst_rgba *u8 src/tex_mip.hydro 188 0 0 0 8 3
-// @hydro-local downsample_mip mode u8 src/tex_mip.hydro 189 0 0 8 1 3
-// @hydro-local downsample_mip alpha_ref_u8 u8 src/tex_mip.hydro 190 0 0 16 1 3
-// @hydro-local downsample_mip dst_w u32 src/tex_mip.hydro 199 0 0 24 4 2
-// @hydro-local downsample_mip dst_h u32 src/tex_mip.hydro 203 0 0 32 4 2
-// @hydro-local downsample_mip odd_x bool src/tex_mip.hydro 208 0 0 40 1 2
-// @hydro-local downsample_mip odd_y bool src/tex_mip.hydro 209 0 0 48 1 2
-// @hydro-local downsample_mip taps_x u32 src/tex_mip.hydro 210 0 0 56 4 2
-// @hydro-local downsample_mip taps_y u32 src/tex_mip.hydro 216 0 0 64 4 2
-// @hydro-local downsample_mip dy u32 src/tex_mip.hydro 223 0 0 72 4 2
-// @hydro-local downsample_mip wy [3]f64 src/tex_mip.hydro 225 0 0 80 24 2
-// @hydro-local downsample_mip dx u32 src/tex_mip.hydro 240 0 0 104 4 2
-// @hydro-local downsample_mip wx [3]f64 src/tex_mip.hydro 242 0 0 112 24 2
-// @hydro-local downsample_mip out_r u8 src/tex_mip.hydro 257 0 0 136 1 2
-// @hydro-local downsample_mip out_g u8 src/tex_mip.hydro 258 0 0 144 1 2
-// @hydro-local downsample_mip out_b u8 src/tex_mip.hydro 259 0 0 152 1 2
-// @hydro-local downsample_mip out_a u8 src/tex_mip.hydro 260 0 0 160 1 2
-// @hydro-local downsample_mip sum_w f64 src/tex_mip.hydro 263 0 0 168 8 2
-// @hydro-local downsample_mip sum_a f64 src/tex_mip.hydro 264 0 0 176 8 2
-// @hydro-local downsample_mip sum_ar f64 src/tex_mip.hydro 265 0 0 184 8 2
-// @hydro-local downsample_mip sum_ag f64 src/tex_mip.hydro 266 0 0 192 8 2
-// @hydro-local downsample_mip sum_ab f64 src/tex_mip.hydro 267 0 0 200 8 2
-// @hydro-local downsample_mip sum_ur f64 src/tex_mip.hydro 268 0 0 208 8 2
-// @hydro-local downsample_mip sum_ug f64 src/tex_mip.hydro 269 0 0 216 8 2
-// @hydro-local downsample_mip sum_ub f64 src/tex_mip.hydro 270 0 0 224 8 2
-// @hydro-local downsample_mip ty u32 src/tex_mip.hydro 272 0 0 232 4 2
-// @hydro-local downsample_mip sy u32 src/tex_mip.hydro 274 0 0 240 4 2
-// @hydro-local downsample_mip tx u32 src/tex_mip.hydro 278 1 3 0 4 6
-// @hydro-local downsample_mip sx u32 src/tex_mip.hydro 280 0 0 248 4 2
-// @hydro-local downsample_mip w f64 src/tex_mip.hydro 284 0 0 256 8 2
-// @hydro-local downsample_mip off u64 src/tex_mip.hydro 285 0 0 264 8 2
-// @hydro-local downsample_mip pr u8 src/tex_mip.hydro 286 0 0 272 1 2
-// @hydro-local downsample_mip pg u8 src/tex_mip.hydro 287 0 0 280 1 2
-// @hydro-local downsample_mip pb u8 src/tex_mip.hydro 288 0 0 288 1 2
-// @hydro-local downsample_mip pa u8 src/tex_mip.hydro 289 0 0 296 1 2
-// @hydro-local downsample_mip af f64 src/tex_mip.hydro 291 0 0 304 8 2
-// @hydro-local downsample_mip lr f64 src/tex_mip.hydro 292 0 0 312 8 2
-// @hydro-local downsample_mip lg f64 src/tex_mip.hydro 293 0 0 320 8 2
-// @hydro-local downsample_mip lb f64 src/tex_mip.hydro 294 0 0 328 8 2
-// @hydro-local downsample_mip rf f64 src/tex_mip.hydro 310 0 0 336 8 2
-// @hydro-local downsample_mip gf f64 src/tex_mip.hydro 311 0 0 344 8 2
-// @hydro-local downsample_mip bf f64 src/tex_mip.hydro 312 0 0 352 8 2
-// @hydro-local downsample_mip sum_w f64 src/tex_mip.hydro 327 0 0 360 8 2
-// @hydro-local downsample_mip sum_r f64 src/tex_mip.hydro 328 0 0 368 8 2
-// @hydro-local downsample_mip sum_g f64 src/tex_mip.hydro 329 0 0 376 8 2
-// @hydro-local downsample_mip sum_b f64 src/tex_mip.hydro 330 0 0 384 8 2
-// @hydro-local downsample_mip sum_a f64 src/tex_mip.hydro 331 0 0 392 8 2
-// @hydro-local downsample_mip ty u32 src/tex_mip.hydro 333 0 0 400 4 2
-// @hydro-local downsample_mip sy u32 src/tex_mip.hydro 335 0 0 408 4 2
-// @hydro-local downsample_mip tx u32 src/tex_mip.hydro 339 1 4 0 4 6
-// @hydro-local downsample_mip sx u32 src/tex_mip.hydro 341 0 0 416 4 2
-// @hydro-local downsample_mip w f64 src/tex_mip.hydro 345 0 0 424 8 2
-// @hydro-local downsample_mip off u64 src/tex_mip.hydro 346 0 0 432 8 2
-// @hydro-local downsample_mip sum_w f64 src/tex_mip.hydro 363 0 0 440 8 2
-// @hydro-local downsample_mip sum_x f64 src/tex_mip.hydro 364 0 0 448 8 2
-// @hydro-local downsample_mip sum_y f64 src/tex_mip.hydro 365 0 0 456 8 2
-// @hydro-local downsample_mip sum_z f64 src/tex_mip.hydro 366 0 0 464 8 2
-// @hydro-local downsample_mip sum_a f64 src/tex_mip.hydro 367 0 0 472 8 2
-// @hydro-local downsample_mip ty u32 src/tex_mip.hydro 369 0 0 480 4 2
-// @hydro-local downsample_mip sy u32 src/tex_mip.hydro 371 0 0 488 4 2
-// @hydro-local downsample_mip tx u32 src/tex_mip.hydro 375 0 0 496 4 2
-// @hydro-local downsample_mip sx u32 src/tex_mip.hydro 377 0 0 504 4 2
-// @hydro-local downsample_mip w f64 src/tex_mip.hydro 381 0 0 512 8 2
-// @hydro-local downsample_mip off u64 src/tex_mip.hydro 382 0 0 520 8 2
-// @hydro-local downsample_mip pr u8 src/tex_mip.hydro 383 0 0 528 1 2
-// @hydro-local downsample_mip pg u8 src/tex_mip.hydro 384 0 0 536 1 2
-// @hydro-local downsample_mip pb u8 src/tex_mip.hydro 385 0 0 544 1 2
-// @hydro-local downsample_mip pa u8 src/tex_mip.hydro 386 0 0 552 1 2
-// @hydro-local downsample_mip nx f64 src/tex_mip.hydro 388 0 0 560 8 2
-// @hydro-local downsample_mip ny f64 src/tex_mip.hydro 389 0 0 568 8 2
-// @hydro-local downsample_mip nz f64 src/tex_mip.hydro 390 0 0 576 8 2
-// @hydro-local downsample_mip z2 f64 src/tex_mip.hydro 392 0 0 584 8 2
-// @hydro-local downsample_mip len f64 src/tex_mip.hydro 410 0 0 592 8 2
-// @hydro-local downsample_mip ox f64 src/tex_mip.hydro 411 0 0 600 8 2
-// @hydro-local downsample_mip oy f64 src/tex_mip.hydro 412 0 0 608 8 2
-// @hydro-local downsample_mip oz f64 src/tex_mip.hydro 413 0 0 616 8 2
-// @hydro-local downsample_mip doff u64 src/tex_mip.hydro 425 0 0 624 8 2
-// @hydro-local downsample_mip src_cov u64 src/tex_mip.hydro 437 0 0 632 8 2
-// @hydro-local downsample_mip src_den u64 src/tex_mip.hydro 438 0 0 640 8 2
-// @loc src/tex_mip.hydro:184
+// @hydro-local downsample_mip src_rgba const*u8 src/tex_mip.hydro 224 1 0 0 8 7
+// @hydro-local downsample_mip src_w u32 src/tex_mip.hydro 225 1 1 0 4 7
+// @hydro-local downsample_mip src_h u32 src/tex_mip.hydro 226 1 2 0 4 7
+// @hydro-local downsample_mip dst_rgba *u8 src/tex_mip.hydro 227 0 0 0 8 3
+// @hydro-local downsample_mip mode u8 src/tex_mip.hydro 228 0 0 8 1 3
+// @hydro-local downsample_mip alpha_ref_u8 u8 src/tex_mip.hydro 229 0 0 16 1 3
+// @hydro-local downsample_mip dst_w u32 src/tex_mip.hydro 241 0 0 24 4 2
+// @hydro-local downsample_mip dst_h u32 src/tex_mip.hydro 245 0 0 32 4 2
+// @hydro-local downsample_mip odd_x bool src/tex_mip.hydro 250 0 0 40 1 2
+// @hydro-local downsample_mip odd_y bool src/tex_mip.hydro 251 0 0 48 1 2
+// @hydro-local downsample_mip taps_x u32 src/tex_mip.hydro 252 0 0 56 4 2
+// @hydro-local downsample_mip taps_y u32 src/tex_mip.hydro 258 0 0 64 4 2
+// @hydro-local downsample_mip dy u32 src/tex_mip.hydro 265 0 0 72 4 2
+// @hydro-local downsample_mip wy [3]f64 src/tex_mip.hydro 267 0 0 80 24 2
+// @hydro-local downsample_mip dx u32 src/tex_mip.hydro 282 0 0 104 4 2
+// @hydro-local downsample_mip wx [3]f64 src/tex_mip.hydro 284 0 0 112 24 2
+// @hydro-local downsample_mip out_r u8 src/tex_mip.hydro 299 0 0 136 1 2
+// @hydro-local downsample_mip out_g u8 src/tex_mip.hydro 300 0 0 144 1 2
+// @hydro-local downsample_mip out_b u8 src/tex_mip.hydro 301 0 0 152 1 2
+// @hydro-local downsample_mip out_a u8 src/tex_mip.hydro 302 0 0 160 1 2
+// @hydro-local downsample_mip sum_w f64 src/tex_mip.hydro 305 0 0 168 8 2
+// @hydro-local downsample_mip sum_a f64 src/tex_mip.hydro 306 0 0 176 8 2
+// @hydro-local downsample_mip sum_ar f64 src/tex_mip.hydro 307 0 0 184 8 2
+// @hydro-local downsample_mip sum_ag f64 src/tex_mip.hydro 308 0 0 192 8 2
+// @hydro-local downsample_mip sum_ab f64 src/tex_mip.hydro 309 0 0 200 8 2
+// @hydro-local downsample_mip sum_ur f64 src/tex_mip.hydro 310 0 0 208 8 2
+// @hydro-local downsample_mip sum_ug f64 src/tex_mip.hydro 311 0 0 216 8 2
+// @hydro-local downsample_mip sum_ub f64 src/tex_mip.hydro 312 0 0 224 8 2
+// @hydro-local downsample_mip ty u32 src/tex_mip.hydro 314 0 0 232 4 2
+// @hydro-local downsample_mip sy u32 src/tex_mip.hydro 316 0 0 240 4 2
+// @hydro-local downsample_mip tx u32 src/tex_mip.hydro 320 1 3 0 4 6
+// @hydro-local downsample_mip sx u32 src/tex_mip.hydro 322 0 0 248 4 2
+// @hydro-local downsample_mip w f64 src/tex_mip.hydro 326 0 0 256 8 2
+// @hydro-local downsample_mip off u64 src/tex_mip.hydro 327 0 0 264 8 2
+// @hydro-local downsample_mip pr u8 src/tex_mip.hydro 328 0 0 272 1 2
+// @hydro-local downsample_mip pg u8 src/tex_mip.hydro 329 0 0 280 1 2
+// @hydro-local downsample_mip pb u8 src/tex_mip.hydro 330 0 0 288 1 2
+// @hydro-local downsample_mip pa u8 src/tex_mip.hydro 331 0 0 296 1 2
+// @hydro-local downsample_mip af f64 src/tex_mip.hydro 333 0 0 304 8 2
+// @hydro-local downsample_mip lr f64 src/tex_mip.hydro 334 0 0 312 8 2
+// @hydro-local downsample_mip lg f64 src/tex_mip.hydro 335 0 0 320 8 2
+// @hydro-local downsample_mip lb f64 src/tex_mip.hydro 336 0 0 328 8 2
+// @hydro-local downsample_mip rf f64 src/tex_mip.hydro 352 0 0 336 8 2
+// @hydro-local downsample_mip gf f64 src/tex_mip.hydro 353 0 0 344 8 2
+// @hydro-local downsample_mip bf f64 src/tex_mip.hydro 354 0 0 352 8 2
+// @hydro-local downsample_mip sum_w f64 src/tex_mip.hydro 369 0 0 360 8 2
+// @hydro-local downsample_mip sum_r f64 src/tex_mip.hydro 370 0 0 368 8 2
+// @hydro-local downsample_mip sum_g f64 src/tex_mip.hydro 371 0 0 376 8 2
+// @hydro-local downsample_mip sum_b f64 src/tex_mip.hydro 372 0 0 384 8 2
+// @hydro-local downsample_mip sum_a f64 src/tex_mip.hydro 373 0 0 392 8 2
+// @hydro-local downsample_mip ty u32 src/tex_mip.hydro 375 0 0 400 4 2
+// @hydro-local downsample_mip sy u32 src/tex_mip.hydro 377 0 0 408 4 2
+// @hydro-local downsample_mip tx u32 src/tex_mip.hydro 381 1 4 0 4 6
+// @hydro-local downsample_mip sx u32 src/tex_mip.hydro 383 0 0 416 4 2
+// @hydro-local downsample_mip w f64 src/tex_mip.hydro 387 0 0 424 8 2
+// @hydro-local downsample_mip off u64 src/tex_mip.hydro 388 0 0 432 8 2
+// @hydro-local downsample_mip sum_w f64 src/tex_mip.hydro 405 0 0 440 8 2
+// @hydro-local downsample_mip sum_x f64 src/tex_mip.hydro 406 0 0 448 8 2
+// @hydro-local downsample_mip sum_y f64 src/tex_mip.hydro 407 0 0 456 8 2
+// @hydro-local downsample_mip sum_z f64 src/tex_mip.hydro 408 0 0 464 8 2
+// @hydro-local downsample_mip sum_a f64 src/tex_mip.hydro 409 0 0 472 8 2
+// @hydro-local downsample_mip ty u32 src/tex_mip.hydro 411 0 0 480 4 2
+// @hydro-local downsample_mip sy u32 src/tex_mip.hydro 413 0 0 488 4 2
+// @hydro-local downsample_mip tx u32 src/tex_mip.hydro 417 0 0 496 4 2
+// @hydro-local downsample_mip sx u32 src/tex_mip.hydro 419 0 0 504 4 2
+// @hydro-local downsample_mip w f64 src/tex_mip.hydro 423 0 0 512 8 2
+// @hydro-local downsample_mip off u64 src/tex_mip.hydro 424 0 0 520 8 2
+// @hydro-local downsample_mip pr u8 src/tex_mip.hydro 425 0 0 528 1 2
+// @hydro-local downsample_mip pg u8 src/tex_mip.hydro 426 0 0 536 1 2
+// @hydro-local downsample_mip pb u8 src/tex_mip.hydro 427 0 0 544 1 2
+// @hydro-local downsample_mip pa u8 src/tex_mip.hydro 428 0 0 552 1 2
+// @hydro-local downsample_mip nx f64 src/tex_mip.hydro 430 0 0 560 8 2
+// @hydro-local downsample_mip ny f64 src/tex_mip.hydro 431 0 0 568 8 2
+// @hydro-local downsample_mip nz f64 src/tex_mip.hydro 432 0 0 576 8 2
+// @hydro-local downsample_mip z2 f64 src/tex_mip.hydro 434 0 0 584 8 2
+// @hydro-local downsample_mip avg_x f64 src/tex_mip.hydro 452 0 0 592 8 2
+// @hydro-local downsample_mip avg_y f64 src/tex_mip.hydro 453 0 0 600 8 2
+// @hydro-local downsample_mip avg_z f64 src/tex_mip.hydro 454 0 0 608 8 2
+// @hydro-local downsample_mip len f64 src/tex_mip.hydro 455 0 0 616 8 2
+// @hydro-local downsample_mip ox f64 src/tex_mip.hydro 456 0 0 624 8 2
+// @hydro-local downsample_mip oy f64 src/tex_mip.hydro 457 0 0 632 8 2
+// @hydro-local downsample_mip oz f64 src/tex_mip.hydro 458 0 0 640 8 2
+// @hydro-local downsample_mip doff u64 src/tex_mip.hydro 470 0 0 648 8 2
+// @hydro-local downsample_mip src_cov u64 src/tex_mip.hydro 482 0 0 656 8 2
+// @hydro-local downsample_mip src_den u64 src/tex_mip.hydro 483 0 0 664 8 2
+// @loc src/tex_mip.hydro:223
 align 4
 downsample_mip:
     do
@@ -1915,7 +2341,7 @@ downsample_mip:
             mov @t0, x4
             mov @t1, x5
         end
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u8[24], l14: u64, l15: u8[24], l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, e0: u64, e1: u64, e2: u64, e3: u64), outargs 48, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u8[24], l14: u64, l15: u8[24], l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, e0: u64, e1: u64, e2: u64, e3: u64), outargs 48, align 16
             t0 = zext8(t0)
             mem64[stack + frame.l4] = t0
             t0 := t1
@@ -1927,57 +2353,71 @@ downsample_mip:
             r_s2 := a2
             r_s2:32 := r_s2:32
             mem64[stack + frame.l3] = a3
-        // @loc src/tex_mip.hydro:192
+        // @loc src/tex_mip.hydro:231
             if r_s0 == 0 then
-                goto .L40
+                goto .L48
             end
             t0 = mem64[stack + frame.l3]
             if t0 == 0 then
-                goto .L40
+                goto .L48
             end
             if r_s1 == 0 then
-                goto .L40
+                goto .L48
             end
             if r_s2 ~= 0 then
-                goto .L39
+                goto .L47
             end
-            .L40:
-        // @loc src/tex_mip.hydro:193
+            .L48:
+        // @loc src/tex_mip.hydro:232
             movi @t0, 18446744073709551615
             r0 := t0
             goto .ret
-            .L39:
-        // @loc src/tex_mip.hydro:195
+            .L47:
+        // @loc src/tex_mip.hydro:234
+            t0 := r_s1
+            mem64[stack + frame.e0] = t0
+            t0 := r_s2
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 *= t1
+            movi @t1, 1073741823
+            if t0 >u t1 then
+        // @loc src/tex_mip.hydro:235
+            movi @t0, 18446744073709551615
+            r0 := t0
+            goto .ret
+            end
+        // @loc src/tex_mip.hydro:237
             t0 = mem64[stack + frame.l4]
             if t0 >u 3 then
-        // @loc src/tex_mip.hydro:196
+        // @loc src/tex_mip.hydro:238
             movi @t0, 18446744073709551615
             r0 := t0
             goto .ret
             end
-        // @loc src/tex_mip.hydro:199
+        // @loc src/tex_mip.hydro:241
             t0 := r_s1
             t0 >>= 1
             mem64[stack + frame.l6] = t0
-        // @loc src/tex_mip.hydro:200
+        // @loc src/tex_mip.hydro:242
             t0 = mem64[stack + frame.l6]
             if t0 == 0 then
-        // @loc src/tex_mip.hydro:201
+        // @loc src/tex_mip.hydro:243
             t0 = 1
             mem64[stack + frame.l6] = t0
             end
-        // @loc src/tex_mip.hydro:203
+        // @loc src/tex_mip.hydro:245
             t0 := r_s2
             t0 >>= 1
             mem64[stack + frame.l7] = t0
-        // @loc src/tex_mip.hydro:204
+        // @loc src/tex_mip.hydro:246
             t0 = mem64[stack + frame.l7]
             if t0 == 0 then
-        // @loc src/tex_mip.hydro:205
+        // @loc src/tex_mip.hydro:247
             t0 = 1
             mem64[stack + frame.l7] = t0
             end
-        // @loc src/tex_mip.hydro:208
+        // @loc src/tex_mip.hydro:250
             t0 := r_s1
             t1 = 1
             if t0 >u t1 then
@@ -1986,7 +2426,7 @@ downsample_mip:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L41
+                goto .L49
             end
             t0 := r_s1
             t1 = 1
@@ -1997,9 +2437,9 @@ downsample_mip:
             else
                 t0 = 0
             end
-            .L41:
+            .L49:
             mem64[stack + frame.l8] = t0
-        // @loc src/tex_mip.hydro:209
+        // @loc src/tex_mip.hydro:251
             t0 := r_s2
             t1 = 1
             if t0 >u t1 then
@@ -2008,7 +2448,7 @@ downsample_mip:
                 t0 = 0
             end
             if t0 == 0 then
-                goto .L42
+                goto .L50
             end
             t0 := r_s2
             t1 = 1
@@ -2019,57 +2459,57 @@ downsample_mip:
             else
                 t0 = 0
             end
-            .L42:
+            .L50:
             mem64[stack + frame.l9] = t0
-        // @loc src/tex_mip.hydro:210
+        // @loc src/tex_mip.hydro:252
             t0 = 2
             mem64[stack + frame.l10] = t0
-        // @loc src/tex_mip.hydro:211
+        // @loc src/tex_mip.hydro:253
             if r_s1 == 1 then
-        // @loc src/tex_mip.hydro:212
+        // @loc src/tex_mip.hydro:254
             t0 = 1
             mem64[stack + frame.l10] = t0
             else
-        // @loc src/tex_mip.hydro:213
+        // @loc src/tex_mip.hydro:255
             t0 = mem64[stack + frame.l8]
             if t0 ~= 0 then
-        // @loc src/tex_mip.hydro:214
+        // @loc src/tex_mip.hydro:256
             t0 = 3
             mem64[stack + frame.l10] = t0
             end
             end
-        // @loc src/tex_mip.hydro:216
+        // @loc src/tex_mip.hydro:258
             t0 = 2
             mem64[stack + frame.l11] = t0
-        // @loc src/tex_mip.hydro:217
+        // @loc src/tex_mip.hydro:259
             if r_s2 == 1 then
-        // @loc src/tex_mip.hydro:218
+        // @loc src/tex_mip.hydro:260
             t0 = 1
             mem64[stack + frame.l11] = t0
             else
-        // @loc src/tex_mip.hydro:219
+        // @loc src/tex_mip.hydro:261
             t0 = mem64[stack + frame.l9]
             if t0 ~= 0 then
-        // @loc src/tex_mip.hydro:220
+        // @loc src/tex_mip.hydro:262
             t0 = 3
             mem64[stack + frame.l11] = t0
             end
             end
-        // @loc src/tex_mip.hydro:223
+        // @loc src/tex_mip.hydro:265
             t0 = 0
             mem64[stack + frame.l12] = t0
-        // @loc src/tex_mip.hydro:224
-            .L43:
+        // @loc src/tex_mip.hydro:266
+            .L51:
             t0 = mem64[stack + frame.l12]
             t1 = mem64[stack + frame.l7]
             if t0 >=u t1 then
-                goto .L44
+                goto .L52
             end
-        // @loc src/tex_mip.hydro:225
-        // @loc src/tex_mip.hydro:226
+        // @loc src/tex_mip.hydro:267
+        // @loc src/tex_mip.hydro:268
             t0 = mem64[stack + frame.l11]
             if t0 == 1 then
-        // @loc src/tex_mip.hydro:227
+        // @loc src/tex_mip.hydro:269
             addr_stack @t0, frame.l13
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2080,7 +2520,7 @@ downsample_mip:
             movi @t0, 4607182418800017408
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc src/tex_mip.hydro:228
+        // @loc src/tex_mip.hydro:270
             addr_stack @t0, frame.l13
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -2091,7 +2531,7 @@ downsample_mip:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc src/tex_mip.hydro:229
+        // @loc src/tex_mip.hydro:271
             addr_stack @t0, frame.l13
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -2103,10 +2543,10 @@ downsample_mip:
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             else
-        // @loc src/tex_mip.hydro:230
+        // @loc src/tex_mip.hydro:272
             t0 = mem64[stack + frame.l9]
             if t0 ~= 0 then
-        // @loc src/tex_mip.hydro:231
+        // @loc src/tex_mip.hydro:273
             addr_stack @t0, frame.l13
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2127,7 +2567,7 @@ downsample_mip:
             end
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc src/tex_mip.hydro:232
+        // @loc src/tex_mip.hydro:274
             addr_stack @t0, frame.l13
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -2145,7 +2585,7 @@ downsample_mip:
             end
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc src/tex_mip.hydro:233
+        // @loc src/tex_mip.hydro:275
             addr_stack @t0, frame.l13
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -2166,7 +2606,7 @@ downsample_mip:
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             else
-        // @loc src/tex_mip.hydro:235
+        // @loc src/tex_mip.hydro:277
             addr_stack @t0, frame.l13
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2177,7 +2617,7 @@ downsample_mip:
             movi @t0, 4607182418800017408
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc src/tex_mip.hydro:236
+        // @loc src/tex_mip.hydro:278
             addr_stack @t0, frame.l13
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -2188,7 +2628,7 @@ downsample_mip:
             movi @t0, 4607182418800017408
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc src/tex_mip.hydro:237
+        // @loc src/tex_mip.hydro:279
             addr_stack @t0, frame.l13
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -2201,21 +2641,21 @@ downsample_mip:
             mem64[t1] = t0
             end
             end
-        // @loc src/tex_mip.hydro:240
+        // @loc src/tex_mip.hydro:282
             t0 = 0
             mem64[stack + frame.l14] = t0
-        // @loc src/tex_mip.hydro:241
-            .L45:
+        // @loc src/tex_mip.hydro:283
+            .L53:
             t0 = mem64[stack + frame.l14]
             t1 = mem64[stack + frame.l6]
             if t0 >=u t1 then
-                goto .L46
+                goto .L54
             end
-        // @loc src/tex_mip.hydro:242
-        // @loc src/tex_mip.hydro:243
+        // @loc src/tex_mip.hydro:284
+        // @loc src/tex_mip.hydro:285
             t0 = mem64[stack + frame.l10]
             if t0 == 1 then
-        // @loc src/tex_mip.hydro:244
+        // @loc src/tex_mip.hydro:286
             addr_stack @t0, frame.l15
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2226,7 +2666,7 @@ downsample_mip:
             movi @t0, 4607182418800017408
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc src/tex_mip.hydro:245
+        // @loc src/tex_mip.hydro:287
             addr_stack @t0, frame.l15
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -2237,7 +2677,7 @@ downsample_mip:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc src/tex_mip.hydro:246
+        // @loc src/tex_mip.hydro:288
             addr_stack @t0, frame.l15
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -2249,10 +2689,10 @@ downsample_mip:
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             else
-        // @loc src/tex_mip.hydro:247
+        // @loc src/tex_mip.hydro:289
             t0 = mem64[stack + frame.l8]
             if t0 ~= 0 then
-        // @loc src/tex_mip.hydro:248
+        // @loc src/tex_mip.hydro:290
             addr_stack @t0, frame.l15
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2273,7 +2713,7 @@ downsample_mip:
             end
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc src/tex_mip.hydro:249
+        // @loc src/tex_mip.hydro:291
             addr_stack @t0, frame.l15
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -2291,7 +2731,7 @@ downsample_mip:
             end
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc src/tex_mip.hydro:250
+        // @loc src/tex_mip.hydro:292
             addr_stack @t0, frame.l15
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -2312,7 +2752,7 @@ downsample_mip:
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
             else
-        // @loc src/tex_mip.hydro:252
+        // @loc src/tex_mip.hydro:294
             addr_stack @t0, frame.l15
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2323,7 +2763,7 @@ downsample_mip:
             movi @t0, 4607182418800017408
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc src/tex_mip.hydro:253
+        // @loc src/tex_mip.hydro:295
             addr_stack @t0, frame.l15
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -2334,7 +2774,7 @@ downsample_mip:
             movi @t0, 4607182418800017408
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
-        // @loc src/tex_mip.hydro:254
+        // @loc src/tex_mip.hydro:296
             addr_stack @t0, frame.l15
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -2347,29 +2787,29 @@ downsample_mip:
             mem64[t1] = t0
             end
             end
-        // @loc src/tex_mip.hydro:257
+        // @loc src/tex_mip.hydro:299
             t0 = 0
             mem64[stack + frame.l16] = t0
-        // @loc src/tex_mip.hydro:258
+        // @loc src/tex_mip.hydro:300
             t0 = 0
             mem64[stack + frame.l17] = t0
-        // @loc src/tex_mip.hydro:259
+        // @loc src/tex_mip.hydro:301
             t0 = 0
             mem64[stack + frame.l18] = t0
-        // @loc src/tex_mip.hydro:260
+        // @loc src/tex_mip.hydro:302
             t0 = 255
             mem64[stack + frame.l19] = t0
-        // @loc src/tex_mip.hydro:262
+        // @loc src/tex_mip.hydro:304
             t0 = mem64[stack + frame.l4]
             if t0 == 0 then
-                goto .L48
+                goto .L56
             end
             t0 = mem64[stack + frame.l4]
             if t0 ~= 3 then
-                goto .L47
+                goto .L55
             end
-            .L48:
-        // @loc src/tex_mip.hydro:263
+            .L56:
+        // @loc src/tex_mip.hydro:305
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -2381,7 +2821,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:264
+        // @loc src/tex_mip.hydro:306
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -2393,7 +2833,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:265
+        // @loc src/tex_mip.hydro:307
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -2405,7 +2845,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:266
+        // @loc src/tex_mip.hydro:308
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -2417,7 +2857,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:267
+        // @loc src/tex_mip.hydro:309
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -2429,7 +2869,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:268
+        // @loc src/tex_mip.hydro:310
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -2441,7 +2881,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:269
+        // @loc src/tex_mip.hydro:311
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -2453,7 +2893,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:270
+        // @loc src/tex_mip.hydro:312
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -2465,17 +2905,17 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:272
+        // @loc src/tex_mip.hydro:314
             t0 = 0
             mem64[stack + frame.l28] = t0
-        // @loc src/tex_mip.hydro:273
-            .L49:
+        // @loc src/tex_mip.hydro:315
+            .L57:
             t0 = mem64[stack + frame.l28]
             t1 = mem64[stack + frame.l11]
             if t0 >=u t1 then
-                goto .L50
+                goto .L58
             end
-        // @loc src/tex_mip.hydro:274
+        // @loc src/tex_mip.hydro:316
             t0 = mem64[stack + frame.l12]
             t0 <<= 1
             t0:32 := t0:32
@@ -2483,40 +2923,40 @@ downsample_mip:
             t0 += t1
             t0:32 := t0:32
             mem64[stack + frame.l29] = t0
-        // @loc src/tex_mip.hydro:275
+        // @loc src/tex_mip.hydro:317
             t0 = mem64[stack + frame.l29]
             if t0 >=u r_s2 then
-        // @loc src/tex_mip.hydro:276
+        // @loc src/tex_mip.hydro:318
             t0 := r_s2
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l29] = t0
             end
-        // @loc src/tex_mip.hydro:278
+        // @loc src/tex_mip.hydro:320
             r_s3 = 0
-        // @loc src/tex_mip.hydro:279
-            .L51:
+        // @loc src/tex_mip.hydro:321
+            .L59:
             t0 = mem64[stack + frame.l10]
             if r_s3 >=u t0 then
-                goto .L52
+                goto .L60
             end
-        // @loc src/tex_mip.hydro:280
+        // @loc src/tex_mip.hydro:322
             t0 = mem64[stack + frame.l14]
             t0 <<= 1
             t0:32 := t0:32
             t0 += r_s3
             t0:32 := t0:32
             mem64[stack + frame.l31] = t0
-        // @loc src/tex_mip.hydro:281
+        // @loc src/tex_mip.hydro:323
             t0 = mem64[stack + frame.l31]
             if t0 >=u r_s1 then
-        // @loc src/tex_mip.hydro:282
+        // @loc src/tex_mip.hydro:324
             t0 := r_s1
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l31] = t0
             end
-        // @loc src/tex_mip.hydro:284
+        // @loc src/tex_mip.hydro:326
             addr_stack @t1, frame.l15
             if_arch aarch64
                 ldr d0, [@t1, @r_s3, lsl #3]
@@ -2559,7 +2999,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:285
+        // @loc src/tex_mip.hydro:327
             t0 = mem64[stack + frame.l29]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -2573,13 +3013,13 @@ downsample_mip:
             t0 += t1
             t0 <<= 2
             mem64[stack + frame.l33] = t0
-        // @loc src/tex_mip.hydro:286
+        // @loc src/tex_mip.hydro:328
             t0 := r_s0
             t1 = mem64[stack + frame.l33]
             t0 += t1
             t0 = mem8[t0]
             mem64[stack + frame.l34] = t0
-        // @loc src/tex_mip.hydro:287
+        // @loc src/tex_mip.hydro:329
             t0 = mem64[stack + frame.l33]
             t0 += 1
             mem64[stack + frame.e0] = t0
@@ -2591,7 +3031,7 @@ downsample_mip:
             t0 += t1
             t0 = mem8[t0]
             mem64[stack + frame.l35] = t0
-        // @loc src/tex_mip.hydro:288
+        // @loc src/tex_mip.hydro:330
             t0 = mem64[stack + frame.l33]
             t0 += 2
             mem64[stack + frame.e0] = t0
@@ -2603,7 +3043,7 @@ downsample_mip:
             t0 += t1
             t0 = mem8[t0]
             mem64[stack + frame.l36] = t0
-        // @loc src/tex_mip.hydro:289
+        // @loc src/tex_mip.hydro:331
             t0 = mem64[stack + frame.l33]
             t0 += 3
             mem64[stack + frame.e0] = t0
@@ -2615,7 +3055,7 @@ downsample_mip:
             t0 += t1
             t0 = mem8[t0]
             mem64[stack + frame.l37] = t0
-        // @loc src/tex_mip.hydro:291
+        // @loc src/tex_mip.hydro:333
             t0 = mem64[stack + frame.l37]
             t0:32 := t0:32
             if_arch aarch64
@@ -2647,7 +3087,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:292
+        // @loc src/tex_mip.hydro:334
             a0 = mem64[stack + frame.l34]
             invoke _srgb_to_linear
             t0 := r0
@@ -2662,7 +3102,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:293
+        // @loc src/tex_mip.hydro:335
             a0 = mem64[stack + frame.l35]
             invoke _srgb_to_linear
             t0 := r0
@@ -2677,7 +3117,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:294
+        // @loc src/tex_mip.hydro:336
             a0 = mem64[stack + frame.l36]
             invoke _srgb_to_linear
             t0 := r0
@@ -2692,7 +3132,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:296
+        // @loc src/tex_mip.hydro:338
             addr_stack @t1, frame.l20
             if_arch aarch64
                 ldr d0, [@t1]
@@ -2716,7 +3156,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:297
+        // @loc src/tex_mip.hydro:339
             addr_stack @t1, frame.l21
             if_arch aarch64
                 ldr d0, [@t1]
@@ -2768,7 +3208,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:298
+        // @loc src/tex_mip.hydro:340
             addr_stack @t1, frame.l22
             if_arch aarch64
                 ldr d0, [@t1]
@@ -2831,7 +3271,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:299
+        // @loc src/tex_mip.hydro:341
             addr_stack @t1, frame.l23
             if_arch aarch64
                 ldr d0, [@t1]
@@ -2894,7 +3334,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:300
+        // @loc src/tex_mip.hydro:342
             addr_stack @t1, frame.l24
             if_arch aarch64
                 ldr d0, [@t1]
@@ -2957,7 +3397,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:301
+        // @loc src/tex_mip.hydro:343
             addr_stack @t1, frame.l25
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3009,7 +3449,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:302
+        // @loc src/tex_mip.hydro:344
             addr_stack @t1, frame.l26
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3061,7 +3501,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:303
+        // @loc src/tex_mip.hydro:345
             addr_stack @t1, frame.l27
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3113,21 +3553,21 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:305
+        // @loc src/tex_mip.hydro:347
             t0 := r_s3
             t0 += 1
             t0:32 := t0:32
             r_s3 := t0
-            goto .L51
-            .L52:
-        // @loc src/tex_mip.hydro:307
+            goto .L59
+            .L60:
+        // @loc src/tex_mip.hydro:349
             t0 = mem64[stack + frame.l28]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.l28] = t0
-            goto .L49
-            .L50:
-        // @loc src/tex_mip.hydro:310
+            goto .L57
+            .L58:
+        // @loc src/tex_mip.hydro:352
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -3139,7 +3579,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:311
+        // @loc src/tex_mip.hydro:353
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -3151,7 +3591,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:312
+        // @loc src/tex_mip.hydro:354
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -3163,7 +3603,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:313
+        // @loc src/tex_mip.hydro:355
             addr_stack @t1, frame.l21
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3178,12 +3618,12 @@ downsample_mip:
             end
             if_arch aarch64
                 fcmp d0, d1
-                b.le .L53
+                b.le .L61
             elseif_arch x86
                 ucomisd xmm0, xmm1
-                jbe .L53
+                jbe .L61
             end
-        // @loc src/tex_mip.hydro:314
+        // @loc src/tex_mip.hydro:356
             addr_stack @t1, frame.l22
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3207,7 +3647,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:315
+        // @loc src/tex_mip.hydro:357
             addr_stack @t1, frame.l23
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3231,7 +3671,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:316
+        // @loc src/tex_mip.hydro:358
             addr_stack @t1, frame.l24
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3255,9 +3695,9 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-            goto .L54
-            .L53:
-        // @loc src/tex_mip.hydro:318
+            goto .L62
+            .L61:
+        // @loc src/tex_mip.hydro:360
             addr_stack @t1, frame.l25
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3281,7 +3721,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:319
+        // @loc src/tex_mip.hydro:361
             addr_stack @t1, frame.l26
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3305,7 +3745,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:320
+        // @loc src/tex_mip.hydro:362
             addr_stack @t1, frame.l27
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3329,26 +3769,26 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-            .L54:
-        // @loc src/tex_mip.hydro:322
+            .L62:
+        // @loc src/tex_mip.hydro:364
             a0 = mem64[stack + frame.l42]
             invoke _linear_to_srgb
             t0 := r0
             t0 = zext8(t0)
             mem64[stack + frame.l16] = t0
-        // @loc src/tex_mip.hydro:323
+        // @loc src/tex_mip.hydro:365
             a0 = mem64[stack + frame.l43]
             invoke _linear_to_srgb
             t0 := r0
             t0 = zext8(t0)
             mem64[stack + frame.l17] = t0
-        // @loc src/tex_mip.hydro:324
+        // @loc src/tex_mip.hydro:366
             a0 = mem64[stack + frame.l44]
             invoke _linear_to_srgb
             t0 := r0
             t0 = zext8(t0)
             mem64[stack + frame.l18] = t0
-        // @loc src/tex_mip.hydro:325
+        // @loc src/tex_mip.hydro:367
             addr_stack @t1, frame.l21
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3398,12 +3838,12 @@ downsample_mip:
             t0 := r0
             t0 = zext8(t0)
             mem64[stack + frame.l19] = t0
-            goto .L55
-            .L47:
-        // @loc src/tex_mip.hydro:326
+            goto .L63
+            .L55:
+        // @loc src/tex_mip.hydro:368
             t0 = mem64[stack + frame.l4]
             if t0 == 1 then
-        // @loc src/tex_mip.hydro:327
+        // @loc src/tex_mip.hydro:369
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -3415,7 +3855,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:328
+        // @loc src/tex_mip.hydro:370
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -3427,7 +3867,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:329
+        // @loc src/tex_mip.hydro:371
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -3439,7 +3879,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:330
+        // @loc src/tex_mip.hydro:372
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -3451,7 +3891,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:331
+        // @loc src/tex_mip.hydro:373
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -3463,17 +3903,17 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:333
+        // @loc src/tex_mip.hydro:375
             t0 = 0
             mem64[stack + frame.l50] = t0
-        // @loc src/tex_mip.hydro:334
-            .L56:
+        // @loc src/tex_mip.hydro:376
+            .L64:
             t0 = mem64[stack + frame.l50]
             t1 = mem64[stack + frame.l11]
             if t0 >=u t1 then
-                goto .L57
+                goto .L65
             end
-        // @loc src/tex_mip.hydro:335
+        // @loc src/tex_mip.hydro:377
             t0 = mem64[stack + frame.l12]
             t0 <<= 1
             t0:32 := t0:32
@@ -3481,40 +3921,40 @@ downsample_mip:
             t0 += t1
             t0:32 := t0:32
             mem64[stack + frame.l51] = t0
-        // @loc src/tex_mip.hydro:336
+        // @loc src/tex_mip.hydro:378
             t0 = mem64[stack + frame.l51]
             if t0 >=u r_s2 then
-        // @loc src/tex_mip.hydro:337
+        // @loc src/tex_mip.hydro:379
             t0 := r_s2
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l51] = t0
             end
-        // @loc src/tex_mip.hydro:339
+        // @loc src/tex_mip.hydro:381
             r_s4 = 0
-        // @loc src/tex_mip.hydro:340
-            .L58:
+        // @loc src/tex_mip.hydro:382
+            .L66:
             t0 = mem64[stack + frame.l10]
             if r_s4 >=u t0 then
-                goto .L59
+                goto .L67
             end
-        // @loc src/tex_mip.hydro:341
+        // @loc src/tex_mip.hydro:383
             t0 = mem64[stack + frame.l14]
             t0 <<= 1
             t0:32 := t0:32
             t0 += r_s4
             t0:32 := t0:32
             mem64[stack + frame.l53] = t0
-        // @loc src/tex_mip.hydro:342
+        // @loc src/tex_mip.hydro:384
             t0 = mem64[stack + frame.l53]
             if t0 >=u r_s1 then
-        // @loc src/tex_mip.hydro:343
+        // @loc src/tex_mip.hydro:385
             t0 := r_s1
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l53] = t0
             end
-        // @loc src/tex_mip.hydro:345
+        // @loc src/tex_mip.hydro:387
             addr_stack @t1, frame.l15
             if_arch aarch64
                 ldr d0, [@t1, @r_s4, lsl #3]
@@ -3557,7 +3997,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:346
+        // @loc src/tex_mip.hydro:388
             t0 = mem64[stack + frame.l51]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -3571,7 +4011,7 @@ downsample_mip:
             t0 += t1
             t0 <<= 2
             mem64[stack + frame.l55] = t0
-        // @loc src/tex_mip.hydro:347
+        // @loc src/tex_mip.hydro:389
             addr_stack @t1, frame.l45
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3595,7 +4035,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:348
+        // @loc src/tex_mip.hydro:390
             addr_stack @t1, frame.l46
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3675,7 +4115,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:349
+        // @loc src/tex_mip.hydro:391
             addr_stack @t1, frame.l47
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3761,7 +4201,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:350
+        // @loc src/tex_mip.hydro:392
             addr_stack @t1, frame.l48
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3847,7 +4287,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:351
+        // @loc src/tex_mip.hydro:393
             addr_stack @t1, frame.l49
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3933,21 +4373,21 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:352
+        // @loc src/tex_mip.hydro:394
             t0 := r_s4
             t0 += 1
             t0:32 := t0:32
             r_s4 := t0
-            goto .L58
-            .L59:
-        // @loc src/tex_mip.hydro:354
+            goto .L66
+            .L67:
+        // @loc src/tex_mip.hydro:396
             t0 = mem64[stack + frame.l50]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.l50] = t0
-            goto .L56
-            .L57:
-        // @loc src/tex_mip.hydro:357
+            goto .L64
+            .L65:
+        // @loc src/tex_mip.hydro:399
             addr_stack @t1, frame.l46
             if_arch aarch64
                 ldr d0, [@t1]
@@ -3986,7 +4426,7 @@ downsample_mip:
             t0 := r0
             t0 = zext8(t0)
             mem64[stack + frame.l16] = t0
-        // @loc src/tex_mip.hydro:358
+        // @loc src/tex_mip.hydro:400
             addr_stack @t1, frame.l47
             if_arch aarch64
                 ldr d0, [@t1]
@@ -4025,7 +4465,7 @@ downsample_mip:
             t0 := r0
             t0 = zext8(t0)
             mem64[stack + frame.l17] = t0
-        // @loc src/tex_mip.hydro:359
+        // @loc src/tex_mip.hydro:401
             addr_stack @t1, frame.l48
             if_arch aarch64
                 ldr d0, [@t1]
@@ -4064,7 +4504,7 @@ downsample_mip:
             t0 := r0
             t0 = zext8(t0)
             mem64[stack + frame.l18] = t0
-        // @loc src/tex_mip.hydro:360
+        // @loc src/tex_mip.hydro:402
             addr_stack @t1, frame.l49
             if_arch aarch64
                 ldr d0, [@t1]
@@ -4104,7 +4544,7 @@ downsample_mip:
             t0 = zext8(t0)
             mem64[stack + frame.l19] = t0
             else
-        // @loc src/tex_mip.hydro:363
+        // @loc src/tex_mip.hydro:405
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -4116,7 +4556,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:364
+        // @loc src/tex_mip.hydro:406
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -4128,7 +4568,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:365
+        // @loc src/tex_mip.hydro:407
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -4140,7 +4580,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:366
+        // @loc src/tex_mip.hydro:408
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -4152,7 +4592,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:367
+        // @loc src/tex_mip.hydro:409
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -4164,17 +4604,17 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:369
+        // @loc src/tex_mip.hydro:411
             t0 = 0
             mem64[stack + frame.l61] = t0
-        // @loc src/tex_mip.hydro:370
-            .L60:
+        // @loc src/tex_mip.hydro:412
+            .L68:
             t0 = mem64[stack + frame.l61]
             t1 = mem64[stack + frame.l11]
             if t0 >=u t1 then
-                goto .L61
+                goto .L69
             end
-        // @loc src/tex_mip.hydro:371
+        // @loc src/tex_mip.hydro:413
             t0 = mem64[stack + frame.l12]
             t0 <<= 1
             t0:32 := t0:32
@@ -4182,26 +4622,26 @@ downsample_mip:
             t0 += t1
             t0:32 := t0:32
             mem64[stack + frame.l62] = t0
-        // @loc src/tex_mip.hydro:372
+        // @loc src/tex_mip.hydro:414
             t0 = mem64[stack + frame.l62]
             if t0 >=u r_s2 then
-        // @loc src/tex_mip.hydro:373
+        // @loc src/tex_mip.hydro:415
             t0 := r_s2
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l62] = t0
             end
-        // @loc src/tex_mip.hydro:375
+        // @loc src/tex_mip.hydro:417
             t0 = 0
             mem64[stack + frame.l63] = t0
-        // @loc src/tex_mip.hydro:376
-            .L62:
+        // @loc src/tex_mip.hydro:418
+            .L70:
             t0 = mem64[stack + frame.l63]
             t1 = mem64[stack + frame.l10]
             if t0 >=u t1 then
-                goto .L63
+                goto .L71
             end
-        // @loc src/tex_mip.hydro:377
+        // @loc src/tex_mip.hydro:419
             t0 = mem64[stack + frame.l14]
             t0 <<= 1
             t0:32 := t0:32
@@ -4209,16 +4649,16 @@ downsample_mip:
             t0 += t1
             t0:32 := t0:32
             mem64[stack + frame.l64] = t0
-        // @loc src/tex_mip.hydro:378
+        // @loc src/tex_mip.hydro:420
             t0 = mem64[stack + frame.l64]
             if t0 >=u r_s1 then
-        // @loc src/tex_mip.hydro:379
+        // @loc src/tex_mip.hydro:421
             t0 := r_s1
             t0 -= 1
             t0:32 := t0:32
             mem64[stack + frame.l64] = t0
             end
-        // @loc src/tex_mip.hydro:381
+        // @loc src/tex_mip.hydro:423
             t0 = mem64[stack + frame.l63]
             t0:32 := t0:32
             addr_stack @t1, frame.l15
@@ -4263,7 +4703,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:382
+        // @loc src/tex_mip.hydro:424
             t0 = mem64[stack + frame.l62]
             mem64[stack + frame.e0] = t0
             t0 := r_s1
@@ -4277,13 +4717,13 @@ downsample_mip:
             t0 += t1
             t0 <<= 2
             mem64[stack + frame.l66] = t0
-        // @loc src/tex_mip.hydro:383
+        // @loc src/tex_mip.hydro:425
             t0 := r_s0
             t1 = mem64[stack + frame.l66]
             t0 += t1
             t0 = mem8[t0]
             mem64[stack + frame.l67] = t0
-        // @loc src/tex_mip.hydro:384
+        // @loc src/tex_mip.hydro:426
             t0 = mem64[stack + frame.l66]
             t0 += 1
             mem64[stack + frame.e0] = t0
@@ -4295,7 +4735,7 @@ downsample_mip:
             t0 += t1
             t0 = mem8[t0]
             mem64[stack + frame.l68] = t0
-        // @loc src/tex_mip.hydro:385
+        // @loc src/tex_mip.hydro:427
             t0 = mem64[stack + frame.l66]
             t0 += 2
             mem64[stack + frame.e0] = t0
@@ -4307,7 +4747,7 @@ downsample_mip:
             t0 += t1
             t0 = mem8[t0]
             mem64[stack + frame.l69] = t0
-        // @loc src/tex_mip.hydro:386
+        // @loc src/tex_mip.hydro:428
             t0 = mem64[stack + frame.l66]
             t0 += 3
             mem64[stack + frame.e0] = t0
@@ -4319,7 +4759,7 @@ downsample_mip:
             t0 += t1
             t0 = mem8[t0]
             mem64[stack + frame.l70] = t0
-        // @loc src/tex_mip.hydro:388
+        // @loc src/tex_mip.hydro:430
             t0 = mem64[stack + frame.l67]
             t0:32 := t0:32
             if_arch aarch64
@@ -4373,7 +4813,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:389
+        // @loc src/tex_mip.hydro:431
             t0 = mem64[stack + frame.l68]
             t0:32 := t0:32
             if_arch aarch64
@@ -4427,7 +4867,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:390
+        // @loc src/tex_mip.hydro:432
             if_arch aarch64
                 fmov d0, xzr
             elseif_arch x86
@@ -4439,10 +4879,10 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:391
+        // @loc src/tex_mip.hydro:433
             t0 = mem64[stack + frame.l69]
             if t0 == 0 then
-        // @loc src/tex_mip.hydro:392
+        // @loc src/tex_mip.hydro:434
             movi @t0, 4607182418800017408
             if_arch aarch64
                 fmov d0, @t0
@@ -4533,7 +4973,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:393
+        // @loc src/tex_mip.hydro:435
             addr_stack @t1, frame.l74
             if_arch aarch64
                 ldr d0, [@t1]
@@ -4547,12 +4987,12 @@ downsample_mip:
             end
             if_arch aarch64
                 fcmp d0, d1
-                b.le .L64
+                b.le .L72
             elseif_arch x86
                 ucomisd xmm0, xmm1
-                jbe .L64
+                jbe .L72
             end
-        // @loc src/tex_mip.hydro:394
+        // @loc src/tex_mip.hydro:436
             a0 = mem64[stack + frame.l74]
             invoke _sqrt_f64
             t0 := r0
@@ -4567,9 +5007,9 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-            .L64:
+            .L72:
             else
-        // @loc src/tex_mip.hydro:397
+        // @loc src/tex_mip.hydro:439
             t0 = mem64[stack + frame.l69]
             t0:32 := t0:32
             if_arch aarch64
@@ -4624,7 +5064,7 @@ downsample_mip:
                 movsd [@t1], xmm0
             end
             end
-        // @loc src/tex_mip.hydro:400
+        // @loc src/tex_mip.hydro:442
             addr_stack @t1, frame.l56
             if_arch aarch64
                 ldr d0, [@t1]
@@ -4648,7 +5088,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:401
+        // @loc src/tex_mip.hydro:443
             addr_stack @t1, frame.l57
             if_arch aarch64
                 ldr d0, [@t1]
@@ -4700,7 +5140,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:402
+        // @loc src/tex_mip.hydro:444
             addr_stack @t1, frame.l58
             if_arch aarch64
                 ldr d0, [@t1]
@@ -4752,7 +5192,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:403
+        // @loc src/tex_mip.hydro:445
             addr_stack @t1, frame.l59
             if_arch aarch64
                 ldr d0, [@t1]
@@ -4804,7 +5244,7 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:404
+        // @loc src/tex_mip.hydro:446
             addr_stack @t1, frame.l60
             if_arch aarch64
                 ldr d0, [@t1]
@@ -4881,28 +5321,100 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:405
+        // @loc src/tex_mip.hydro:447
             t0 = mem64[stack + frame.l63]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.l63] = t0
-            goto .L62
-            .L63:
-        // @loc src/tex_mip.hydro:407
+            goto .L70
+            .L71:
+        // @loc src/tex_mip.hydro:449
             t0 = mem64[stack + frame.l61]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.l61] = t0
-            goto .L60
-            .L61:
-        // @loc src/tex_mip.hydro:410
+            goto .L68
+            .L69:
+        // @loc src/tex_mip.hydro:452
             addr_stack @t1, frame.l57
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
                 movsd xmm0, [@t1]
             end
-            addr_stack @t1, frame.l57
+            addr_stack @t1, frame.l56
+            if_arch aarch64
+                ldr d1, [@t1]
+            elseif_arch x86
+                movsd xmm1, [@t1]
+            end
+            if_arch aarch64
+                fdiv d0, d0, d1
+            elseif_arch x86
+                divsd xmm0, xmm1
+            end
+            addr_stack @t1, frame.l75
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:453
+            addr_stack @t1, frame.l58
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l56
+            if_arch aarch64
+                ldr d1, [@t1]
+            elseif_arch x86
+                movsd xmm1, [@t1]
+            end
+            if_arch aarch64
+                fdiv d0, d0, d1
+            elseif_arch x86
+                divsd xmm0, xmm1
+            end
+            addr_stack @t1, frame.l76
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:454
+            addr_stack @t1, frame.l59
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l56
+            if_arch aarch64
+                ldr d1, [@t1]
+            elseif_arch x86
+                movsd xmm1, [@t1]
+            end
+            if_arch aarch64
+                fdiv d0, d0, d1
+            elseif_arch x86
+                divsd xmm0, xmm1
+            end
+            addr_stack @t1, frame.l77
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:455
+            addr_stack @t1, frame.l75
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l75
             if_arch aarch64
                 ldr d1, [@t1]
             elseif_arch x86
@@ -4919,13 +5431,13 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-            addr_stack @t1, frame.l58
+            addr_stack @t1, frame.l76
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
                 movsd xmm0, [@t1]
             end
-            addr_stack @t1, frame.l58
+            addr_stack @t1, frame.l76
             if_arch aarch64
                 ldr d1, [@t1]
             elseif_arch x86
@@ -4958,13 +5470,13 @@ downsample_mip:
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-            addr_stack @t1, frame.l59
+            addr_stack @t1, frame.l77
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
                 movsd xmm0, [@t1]
             end
-            addr_stack @t1, frame.l59
+            addr_stack @t1, frame.l77
             if_arch aarch64
                 ldr d1, [@t1]
             elseif_arch x86
@@ -5004,51 +5516,51 @@ downsample_mip:
             elseif_arch x86
                 movq xmm0, @t0
             end
-            addr_stack @t1, frame.l75
-            if_arch aarch64
-                str d0, [@t1]
-            elseif_arch x86
-                movsd [@t1], xmm0
-            end
-        // @loc src/tex_mip.hydro:411
-            if_arch aarch64
-                fmov d0, xzr
-            elseif_arch x86
-                xorpd xmm0, xmm0
-            end
-            addr_stack @t1, frame.l76
-            if_arch aarch64
-                str d0, [@t1]
-            elseif_arch x86
-                movsd [@t1], xmm0
-            end
-        // @loc src/tex_mip.hydro:412
-            if_arch aarch64
-                fmov d0, xzr
-            elseif_arch x86
-                xorpd xmm0, xmm0
-            end
-            addr_stack @t1, frame.l77
-            if_arch aarch64
-                str d0, [@t1]
-            elseif_arch x86
-                movsd [@t1], xmm0
-            end
-        // @loc src/tex_mip.hydro:413
-            movi @t0, 4607182418800017408
-            if_arch aarch64
-                fmov d0, @t0
-            elseif_arch x86
-                movq xmm0, @t0
-            end
             addr_stack @t1, frame.l78
             if_arch aarch64
                 str d0, [@t1]
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-        // @loc src/tex_mip.hydro:414
-            addr_stack @t1, frame.l75
+        // @loc src/tex_mip.hydro:456
+            if_arch aarch64
+                fmov d0, xzr
+            elseif_arch x86
+                xorpd xmm0, xmm0
+            end
+            addr_stack @t1, frame.l79
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:457
+            if_arch aarch64
+                fmov d0, xzr
+            elseif_arch x86
+                xorpd xmm0, xmm0
+            end
+            addr_stack @t1, frame.l80
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:458
+            movi @t0, 4607182418800017408
+            if_arch aarch64
+                fmov d0, @t0
+            elseif_arch x86
+                movq xmm0, @t0
+            end
+            addr_stack @t1, frame.l81
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:459
+            addr_stack @t1, frame.l78
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
@@ -5062,86 +5574,86 @@ downsample_mip:
             end
             if_arch aarch64
                 fcmp d0, d1
-                b.lt .L65
+                b.lt .L73
             elseif_arch x86
                 ucomisd xmm0, xmm1
-                jb .L65
+                jb .L73
             end
-        // @loc src/tex_mip.hydro:415
-            addr_stack @t1, frame.l57
+        // @loc src/tex_mip.hydro:460
+            addr_stack @t1, frame.l75
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
                 movsd xmm0, [@t1]
-            end
-            addr_stack @t1, frame.l75
-            if_arch aarch64
-                ldr d1, [@t1]
-            elseif_arch x86
-                movsd xmm1, [@t1]
-            end
-            if_arch aarch64
-                fdiv d0, d0, d1
-            elseif_arch x86
-                divsd xmm0, xmm1
-            end
-            addr_stack @t1, frame.l76
-            if_arch aarch64
-                str d0, [@t1]
-            elseif_arch x86
-                movsd [@t1], xmm0
-            end
-        // @loc src/tex_mip.hydro:416
-            addr_stack @t1, frame.l58
-            if_arch aarch64
-                ldr d0, [@t1]
-            elseif_arch x86
-                movsd xmm0, [@t1]
-            end
-            addr_stack @t1, frame.l75
-            if_arch aarch64
-                ldr d1, [@t1]
-            elseif_arch x86
-                movsd xmm1, [@t1]
-            end
-            if_arch aarch64
-                fdiv d0, d0, d1
-            elseif_arch x86
-                divsd xmm0, xmm1
-            end
-            addr_stack @t1, frame.l77
-            if_arch aarch64
-                str d0, [@t1]
-            elseif_arch x86
-                movsd [@t1], xmm0
-            end
-        // @loc src/tex_mip.hydro:417
-            addr_stack @t1, frame.l59
-            if_arch aarch64
-                ldr d0, [@t1]
-            elseif_arch x86
-                movsd xmm0, [@t1]
-            end
-            addr_stack @t1, frame.l75
-            if_arch aarch64
-                ldr d1, [@t1]
-            elseif_arch x86
-                movsd xmm1, [@t1]
-            end
-            if_arch aarch64
-                fdiv d0, d0, d1
-            elseif_arch x86
-                divsd xmm0, xmm1
             end
             addr_stack @t1, frame.l78
             if_arch aarch64
+                ldr d1, [@t1]
+            elseif_arch x86
+                movsd xmm1, [@t1]
+            end
+            if_arch aarch64
+                fdiv d0, d0, d1
+            elseif_arch x86
+                divsd xmm0, xmm1
+            end
+            addr_stack @t1, frame.l79
+            if_arch aarch64
                 str d0, [@t1]
             elseif_arch x86
                 movsd [@t1], xmm0
             end
-            .L65:
-        // @loc src/tex_mip.hydro:419
+        // @loc src/tex_mip.hydro:461
             addr_stack @t1, frame.l76
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l78
+            if_arch aarch64
+                ldr d1, [@t1]
+            elseif_arch x86
+                movsd xmm1, [@t1]
+            end
+            if_arch aarch64
+                fdiv d0, d0, d1
+            elseif_arch x86
+                divsd xmm0, xmm1
+            end
+            addr_stack @t1, frame.l80
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc src/tex_mip.hydro:462
+            addr_stack @t1, frame.l77
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l78
+            if_arch aarch64
+                ldr d1, [@t1]
+            elseif_arch x86
+                movsd xmm1, [@t1]
+            end
+            if_arch aarch64
+                fdiv d0, d0, d1
+            elseif_arch x86
+                divsd xmm0, xmm1
+            end
+            addr_stack @t1, frame.l81
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+            .L73:
+        // @loc src/tex_mip.hydro:464
+            addr_stack @t1, frame.l79
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
@@ -5201,8 +5713,8 @@ downsample_mip:
             t0 := r0
             t0 = zext8(t0)
             mem64[stack + frame.l16] = t0
-        // @loc src/tex_mip.hydro:420
-            addr_stack @t1, frame.l77
+        // @loc src/tex_mip.hydro:465
+            addr_stack @t1, frame.l80
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
@@ -5262,8 +5774,8 @@ downsample_mip:
             t0 := r0
             t0 = zext8(t0)
             mem64[stack + frame.l17] = t0
-        // @loc src/tex_mip.hydro:421
-            addr_stack @t1, frame.l78
+        // @loc src/tex_mip.hydro:466
+            addr_stack @t1, frame.l81
             if_arch aarch64
                 ldr d0, [@t1]
             elseif_arch x86
@@ -5323,7 +5835,7 @@ downsample_mip:
             t0 := r0
             t0 = zext8(t0)
             mem64[stack + frame.l18] = t0
-        // @loc src/tex_mip.hydro:422
+        // @loc src/tex_mip.hydro:467
             addr_stack @t1, frame.l60
             if_arch aarch64
                 ldr d0, [@t1]
@@ -5363,8 +5875,8 @@ downsample_mip:
             t0 = zext8(t0)
             mem64[stack + frame.l19] = t0
             end
-            .L55:
-        // @loc src/tex_mip.hydro:425
+            .L63:
+        // @loc src/tex_mip.hydro:470
             t0 = mem64[stack + frame.l12]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l6]
@@ -5377,17 +5889,17 @@ downsample_mip:
             t0 = mem64[stack + frame.e0]
             t0 += t1
             t0 <<= 2
-            mem64[stack + frame.l79] = t0
-        // @loc src/tex_mip.hydro:426
+            mem64[stack + frame.l82] = t0
+        // @loc src/tex_mip.hydro:471
             t0 = mem64[stack + frame.l3]
-            t1 = mem64[stack + frame.l79]
+            t1 = mem64[stack + frame.l82]
             t0 += t1
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l16]
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc src/tex_mip.hydro:427
-            t0 = mem64[stack + frame.l79]
+        // @loc src/tex_mip.hydro:472
+            t0 = mem64[stack + frame.l82]
             t0 += 1
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l3]
@@ -5400,8 +5912,8 @@ downsample_mip:
             t0 = mem64[stack + frame.l17]
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc src/tex_mip.hydro:428
-            t0 = mem64[stack + frame.l79]
+        // @loc src/tex_mip.hydro:473
+            t0 = mem64[stack + frame.l82]
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l3]
@@ -5414,8 +5926,8 @@ downsample_mip:
             t0 = mem64[stack + frame.l18]
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc src/tex_mip.hydro:429
-            t0 = mem64[stack + frame.l79]
+        // @loc src/tex_mip.hydro:474
+            t0 = mem64[stack + frame.l82]
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l3]
@@ -5428,51 +5940,51 @@ downsample_mip:
             t0 = mem64[stack + frame.l19]
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
-        // @loc src/tex_mip.hydro:431
+        // @loc src/tex_mip.hydro:476
             t0 = mem64[stack + frame.l14]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.l14] = t0
-            goto .L45
-            .L46:
-        // @loc src/tex_mip.hydro:433
+            goto .L53
+            .L54:
+        // @loc src/tex_mip.hydro:478
             t0 = mem64[stack + frame.l12]
             t0 += 1
             t0:32 := t0:32
             mem64[stack + frame.l12] = t0
-            goto .L43
-            .L44:
-        // @loc src/tex_mip.hydro:436
+            goto .L51
+            .L52:
+        // @loc src/tex_mip.hydro:481
             t0 = mem64[stack + frame.l4]
             if t0 ~= 3 then
-                goto .L66
+                goto .L74
             end
             t0 = mem64[stack + frame.l5]
             if t0 <=u 0 then
-                goto .L66
+                goto .L74
             end
-        // @loc src/tex_mip.hydro:437
+        // @loc src/tex_mip.hydro:482
             a0 := r_s0
             a1 := r_s1
             a2 := r_s2
             a3 = mem64[stack + frame.l5]
             invoke measure_alpha_coverage
             t0 := r0
-            mem64[stack + frame.l80] = t0
-        // @loc src/tex_mip.hydro:438
+            mem64[stack + frame.l83] = t0
+        // @loc src/tex_mip.hydro:483
             t0 := r_s1
             mem64[stack + frame.e0] = t0
             t0 := r_s2
             t1 := t0
             t0 = mem64[stack + frame.e0]
             t0 *= t1
-            mem64[stack + frame.l81] = t0
-        // @loc src/tex_mip.hydro:439
+            mem64[stack + frame.l84] = t0
+        // @loc src/tex_mip.hydro:484
             a0 = mem64[stack + frame.l3]
             a1 = mem64[stack + frame.l6]
             a2 = mem64[stack + frame.l7]
-            a3 = mem64[stack + frame.l80]
-            t0 = mem64[stack + frame.l81]
+            a3 = mem64[stack + frame.l83]
+            t0 = mem64[stack + frame.l84]
             if_abi win64_x64
                 mov [rsp + 32], @t0
             elseif_arch x86_64
@@ -5490,8 +6002,8 @@ downsample_mip:
             end
             invoke preserve_alpha_coverage
             goto .ret
-            .L66:
-        // @loc src/tex_mip.hydro:442
+            .L74:
+        // @loc src/tex_mip.hydro:487
             t0 = 0
             r0 := t0
         .ret:
@@ -5509,5 +6021,5 @@ end
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=tex/tex.asm ver=1.0.0 blake3=df1843e3f6e1094c48e780fbbc0a1a2ccec8365eebb4b1c59f535c8bea293312
-// @hydro-input kind=hydro path=tex_mip.hydro ver=1.0.0 blake3=42183619c34b8020b0737ecd6cf7ee101d943d9941012adc35de4a8813822055
+// @hydro-input kind=hydro path=tex_mip.hydro ver=1.0.0 blake3=3eda0cdc49f965609818af66af41adc2bc19263e49c18a4f628f10b0033d1f31
 // @hydro-provenance-end

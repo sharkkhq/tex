@@ -91,12 +91,13 @@ region text
         if x <= 0.0 then
             return 0.0
         end
-        local y: f64 = x
-        if y < 1.0 then
-            y = 1.0
-        end
+        local xp: *const u64 = (&x as *const f64) as *const u64
+        local bits: u64 = xp.*
+        local seed_bits: u64 = (bits >> 1) + 0x1FF8000000000000
+        local sp: *const f64 = (&seed_bits as *const u64) as *const f64
+        local y: f64 = sp.*
         local i: u32 = 0
-        while i < 20 do
+        while i < 8 do
             y = 0.5 * (y + x / y)
             i = i + 1
         end
@@ -1535,14 +1536,15 @@ region text
 
         local p: u32 = 0
         while p < 2 do
+            local p2: i64 = (p as i64) << 1
             local q0: [3]u8
             local q1: [3]u8
-            q0[0] = _clamp_u8_i64(((e0r as i64) + 2) >> 2)
-            q0[1] = _clamp_u8_i64(((e0g as i64) + 2) >> 2)
-            q0[2] = _clamp_u8_i64(((e0b as i64) + 2) >> 2)
-            q1[0] = _clamp_u8_i64(((e1r as i64) + 2) >> 2)
-            q1[1] = _clamp_u8_i64(((e1g as i64) + 2) >> 2)
-            q1[2] = _clamp_u8_i64(((e1b as i64) + 2) >> 2)
+            q0[0] = _clamp_u8_i64(((e0r as i64) - p2 + 2) >> 2)
+            q0[1] = _clamp_u8_i64(((e0g as i64) - p2 + 2) >> 2)
+            q0[2] = _clamp_u8_i64(((e0b as i64) - p2 + 2) >> 2)
+            q1[0] = _clamp_u8_i64(((e1r as i64) - p2 + 2) >> 2)
+            q1[1] = _clamp_u8_i64(((e1g as i64) - p2 + 2) >> 2)
+            q1[2] = _clamp_u8_i64(((e1b as i64) - p2 + 2) >> 2)
             local c: u32 = 0
             while c < 3 do
                 if q0[c] > 63 then q0[c] = 63 end
@@ -2022,7 +2024,8 @@ region text
             local e1b: u8 = rgb1[2]
             local wts: [16]u8
 
-            // Initial weight assignment
+            // Initial weight assignment + SSE
+            local best_sse: u64 = 0
             i = 0
             while i < 16 do
                 local off: u64 = (i as u64) * 4
@@ -2045,10 +2048,11 @@ region text
                     k = k + 1
                 end
                 wts[i] = bk
+                best_sse = best_sse + bd
                 i = i + 1
             end
 
-            // 1-step least-squares endpoint refinement
+            // 1-step least-squares endpoint refinement (accepted only if strictly lower SSE)
             local a00: f64 = 0.0
             local a01: f64 = 0.0
             local a11: f64 = 0.0
@@ -2080,12 +2084,48 @@ region text
             local det: f64 = a00 * a11 - a01 * a01
             if det > 1.0e-5 then
                 local inv: f64 = 1.0 / det
-                e0r = _clamp_u8_f64((a11 * br0 - a01 * br1) * inv + 0.5)
-                e0g = _clamp_u8_f64((a11 * bg0 - a01 * bg1) * inv + 0.5)
-                e0b = _clamp_u8_f64((a11 * bb0 - a01 * bb1) * inv + 0.5)
-                e1r = _clamp_u8_f64((a00 * br1 - a01 * br0) * inv + 0.5)
-                e1g = _clamp_u8_f64((a00 * bg1 - a01 * bg0) * inv + 0.5)
-                e1b = _clamp_u8_f64((a00 * bb1 - a01 * bb0) * inv + 0.5)
+                local ne0r: u8 = _clamp_u8_f64((a11 * br0 - a01 * br1) * inv + 0.5)
+                local ne0g: u8 = _clamp_u8_f64((a11 * bg0 - a01 * bg1) * inv + 0.5)
+                local ne0b: u8 = _clamp_u8_f64((a11 * bb0 - a01 * bb1) * inv + 0.5)
+                local ne1r: u8 = _clamp_u8_f64((a00 * br1 - a01 * br0) * inv + 0.5)
+                local ne1g: u8 = _clamp_u8_f64((a00 * bg1 - a01 * bg0) * inv + 0.5)
+                local ne1b: u8 = _clamp_u8_f64((a00 * bb1 - a01 * bb0) * inv + 0.5)
+                local nwts: [16]u8
+                local nsse: u64 = 0
+                i = 0
+                while i < 16 do
+                    local off: u64 = (i as u64) * 4
+                    local tr: i64 = _ptr_const_add(blk, off).* as i64
+                    local tg: i64 = _ptr_const_add(blk, off + 1).* as i64
+                    local tb: i64 = _ptr_const_add(blk, off + 2).* as i64
+                    local bk: u8 = 0
+                    local bd: u64 = 0xFFFFFFFFFFFFFFFF
+                    local k: u32 = 0
+                    while k < 8 do
+                        local w64: u32 = _astc_w3_to_64(k)
+                        local dr: i64 = tr - (_interp64(ne0r as u32, ne1r as u32, w64) as i64)
+                        local dg: i64 = tg - (_interp64(ne0g as u32, ne1g as u32, w64) as i64)
+                        local db: i64 = tb - (_interp64(ne0b as u32, ne1b as u32, w64) as i64)
+                        local d: u64 = (dr * dr + dg * dg + db * db) as u64
+                        if d < bd then
+                            bd = d
+                            bk = k as u8
+                        end
+                        k = k + 1
+                    end
+                    nwts[i] = bk
+                    nsse = nsse + bd
+                    i = i + 1
+                end
+                if nsse < best_sse then
+                    e0r = ne0r
+                    e0g = ne0g
+                    e0b = ne0b
+                    e1r = ne1r
+                    e1g = ne1g
+                    e1b = ne1b
+                    local tmp_w: *u8 = smem.copy(&wts[0], &nwts[0], 16)
+                end
             end
 
             // Ensure non-blue-contracted order: (r1+g1+b1) >= (r0+g0+b0)
@@ -2099,32 +2139,11 @@ region text
                 local tb2: u8 = e0b
                 e0b = e1b
                 e1b = tb2
-            end
-
-            // Recompute optimal 3-bit weights for final endpoints
-            i = 0
-            while i < 16 do
-                local off: u64 = (i as u64) * 4
-                local tr: i64 = _ptr_const_add(blk, off).* as i64
-                local tg: i64 = _ptr_const_add(blk, off + 1).* as i64
-                local tb: i64 = _ptr_const_add(blk, off + 2).* as i64
-                local bk: u8 = 0
-                local bd: u64 = 0xFFFFFFFFFFFFFFFF
-                local k: u32 = 0
-                while k < 8 do
-                    local w64: u32 = _astc_w3_to_64(k)
-                    local dr: i64 = tr - (_interp64(e0r as u32, e1r as u32, w64) as i64)
-                    local dg: i64 = tg - (_interp64(e0g as u32, e1g as u32, w64) as i64)
-                    local db: i64 = tb - (_interp64(e0b as u32, e1b as u32, w64) as i64)
-                    local d: u64 = (dr * dr + dg * dg + db * db) as u64
-                    if d < bd then
-                        bd = d
-                        bk = k as u8
-                    end
-                    k = k + 1
+                i = 0
+                while i < 16 do
+                    wts[i] = 7 - wts[i]
+                    i = i + 1
                 end
-                wts[i] = bk
-                i = i + 1
             end
 
             local lo: u64 = 0
@@ -2160,6 +2179,7 @@ region text
         _find_endpoints_rgba(blk, &ep0[0], &ep1[0])
 
         local wts2: [16]u8
+        local best_sse2: u64 = 0
         i = 0
         while i < 16 do
             local off: u64 = (i as u64) * 4
@@ -2184,10 +2204,11 @@ region text
                 k = k + 1
             end
             wts2[i] = bk
+            best_sse2 = best_sse2 + bd
             i = i + 1
         end
 
-        // 1-step 4D least-squares refinement
+        // 1-step 4D least-squares refinement (accepted only if strictly lower SSE)
         local a00: f64 = 0.0
         local a01: f64 = 0.0
         local a11: f64 = 0.0
@@ -2219,11 +2240,47 @@ region text
         local det: f64 = a00 * a11 - a01 * a01
         if det > 1.0e-5 then
             local inv: f64 = 1.0 / det
+            local nep0: [4]u8
+            local nep1: [4]u8
             c = 0
             while c < 4 do
-                ep0[c] = _clamp_u8_f64((a11 * b0[c] - a01 * b1[c]) * inv + 0.5)
-                ep1[c] = _clamp_u8_f64((a00 * b1[c] - a01 * b0[c]) * inv + 0.5)
+                nep0[c] = _clamp_u8_f64((a11 * b0[c] - a01 * b1[c]) * inv + 0.5)
+                nep1[c] = _clamp_u8_f64((a00 * b1[c] - a01 * b0[c]) * inv + 0.5)
                 c = c + 1
+            end
+            local nwts2: [16]u8
+            local nsse2: u64 = 0
+            i = 0
+            while i < 16 do
+                local off: u64 = (i as u64) * 4
+                local tr: i64 = _ptr_const_add(blk, off).* as i64
+                local tg: i64 = _ptr_const_add(blk, off + 1).* as i64
+                local tb: i64 = _ptr_const_add(blk, off + 2).* as i64
+                local ta: i64 = _ptr_const_add(blk, off + 3).* as i64
+                local bk: u8 = 0
+                local bd: u64 = 0xFFFFFFFFFFFFFFFF
+                local k: u32 = 0
+                while k < 4 do
+                    local w64: u32 = _astc_w2_to_64(k)
+                    local dr: i64 = tr - (_interp64(nep0[0] as u32, nep1[0] as u32, w64) as i64)
+                    local dg: i64 = tg - (_interp64(nep0[1] as u32, nep1[1] as u32, w64) as i64)
+                    local db: i64 = tb - (_interp64(nep0[2] as u32, nep1[2] as u32, w64) as i64)
+                    local da: i64 = ta - (_interp64(nep0[3] as u32, nep1[3] as u32, w64) as i64)
+                    local d: u64 = (dr * dr + dg * dg + db * db + da * da) as u64
+                    if d < bd then
+                        bd = d
+                        bk = k as u8
+                    end
+                    k = k + 1
+                end
+                nwts2[i] = bk
+                nsse2 = nsse2 + bd
+                i = i + 1
+            end
+            if nsse2 < best_sse2 then
+                local tmp_w2: *u8 = smem.copy(&ep0[0], &nep0[0], 4)
+                tmp_w2 = smem.copy(&ep1[0], &nep1[0], 4)
+                tmp_w2 = smem.copy(&wts2[0], &nwts2[0], 16)
             end
         end
 
@@ -2236,34 +2293,11 @@ region text
                 ep1[c] = tv
                 c = c + 1
             end
-        end
-
-        // Recompute optimal 2-bit weights
-        i = 0
-        while i < 16 do
-            local off: u64 = (i as u64) * 4
-            local tr: i64 = _ptr_const_add(blk, off).* as i64
-            local tg: i64 = _ptr_const_add(blk, off + 1).* as i64
-            local tb: i64 = _ptr_const_add(blk, off + 2).* as i64
-            local ta: i64 = _ptr_const_add(blk, off + 3).* as i64
-            local bk: u8 = 0
-            local bd: u64 = 0xFFFFFFFFFFFFFFFF
-            local k: u32 = 0
-            while k < 4 do
-                local w64: u32 = _astc_w2_to_64(k)
-                local dr: i64 = tr - (_interp64(ep0[0] as u32, ep1[0] as u32, w64) as i64)
-                local dg: i64 = tg - (_interp64(ep0[1] as u32, ep1[1] as u32, w64) as i64)
-                local db: i64 = tb - (_interp64(ep0[2] as u32, ep1[2] as u32, w64) as i64)
-                local da: i64 = ta - (_interp64(ep0[3] as u32, ep1[3] as u32, w64) as i64)
-                local d: u64 = (dr * dr + dg * dg + db * db + da * da) as u64
-                if d < bd then
-                    bd = d
-                    bk = k as u8
-                end
-                k = k + 1
+            i = 0
+            while i < 16 do
+                wts2[i] = 3 - wts2[i]
+                i = i + 1
             end
-            wts2[i] = bk
-            i = i + 1
         end
 
         local lo2: u64 = 0
@@ -2296,8 +2330,24 @@ region text
         local lo: u64 = _rd_u64_le(in16)
         local hi: u64 = _rd_u64_le(_ptr_const_add(in16, 8))
 
-        // Void-Extent LDR check: [8:0] == 0x1FC and [9] == 0
+        // Void-Extent LDR check per Khronos §23.24:
+        //   [8:0] == 0x1FC, [9] == 0 (LDR), [11:10] == 0b11 -> (lo & 0xFFF) == 0xDFC.
+        //   Coordinates [63:12]: either all four 13-bit fields == 0x1FFF (constant),
+        //   or (min_s < max_s and min_t < max_t).
         if (lo & 0x3FF) == 0x1FC then
+            if (lo & 0xFFF) ~= 0xDFC then
+                return tex.ERR_INVAL
+            end
+            local min_s: u64 = (lo >> 12) & 0x1FFF
+            local max_s: u64 = (lo >> 25) & 0x1FFF
+            local min_t: u64 = (lo >> 38) & 0x1FFF
+            local max_t: u64 = (lo >> 51) & 0x1FFF
+            local all_ones: bool = (min_s == 0x1FFF) and (max_s == 0x1FFF) and (min_t == 0x1FFF) and (max_t == 0x1FFF)
+            if not all_ones then
+                if not (min_s < max_s and min_t < max_t) then
+                    return tex.ERR_INVAL
+                end
+            end
             local rv: u8 = ((hi >> 8) & 0xFF) as u8
             local gv: u8 = ((hi >> 24) & 0xFF) as u8
             local bv: u8 = ((hi >> 40) & 0xFF) as u8
