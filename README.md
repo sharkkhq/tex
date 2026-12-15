@@ -17,8 +17,12 @@
 ```text
 sapphire.toml         Sapphire package manifest (`tex = "tex"`)
 Makefile              Build, contract-check, dual-arch test, and EXE1 smoke targets
-src/tex.hydro         Authoritative Hydro source
+src/tex.hydro         Authoritative Hydro source (TEX1 container)
+src/tex_mip.hydro     Semantic mip generation (sRGB, linear, normal, alpha coverage)
+src/tex_codec.hydro   Native GPU block codecs (BC1, BC3, BC4, BC5, BC7, ASTC_4X4)
 tex/tex.asm           Compiled portable dual-arch Sapphire assembly (0 B emitted on import)
+tex/tex_mip.asm       Compiled portable dual-arch semantic mip module (0 B emitted on import)
+tex/tex_codec.asm     Compiled portable dual-arch GPU block codec module (0 B emitted on import)
 docs/spec.md          Normative TEX1 binary format specification
 tests/test_core.hydro Round-trip & negative adversarial test suite
 tests/host_test.asm   Dual-arch + macOS (`sysv_x64`, `aapcs64`, `darwin_a64`) test runner
@@ -55,6 +59,26 @@ make exe
 | `validate(buf, len, scratch_b3)` | Full container validation: header CRC32C, payload BLAKE3-256, strict tail-first order, non-overlapping 64 B aligned spans, exact mip layout, and per-mip CRC32C. |
 | `decode_mip(buf, len, desc, dst, dst_cap, zstd_scratch)` | Verify `mip_crc32c` and copy/decompress (`NONE`/`LZ4`/`ZSTD`) a single mip into `dst`. |
 | `encode(req)` | Deterministic `TEX1` encoder packing logical mips `[0..mip_count-1]` in strict tail-first order with zeroed padding, CRC32C, and BLAKE3-256. |
+
+## Semantic Mip Generation (`tex/tex_mip.asm`)
+
+| Function | Purpose |
+| :--- | :--- |
+| `downsample_mip(src_rgba, src_w, src_h, dst_rgba, mode, alpha_ref_u8)` | NPOT-safe polyphase 2× downsample supporting `TEX_MIP_SRGB_ALBEDO` (exact IEC 61966-2-1 EOTF/OETF + premultiplied alpha), `TEX_MIP_LINEAR`, `TEX_MIP_NORMAL` (unit-vector renormalization + `B==0` Z reconstruction), and `TEX_MIP_ALPHA_COVERAGE`. |
+| `measure_alpha_coverage(rgba, w, h, alpha_ref_u8)` | Count pixels with `alpha >= alpha_ref_u8`. |
+| `preserve_alpha_coverage(rgba, w, h, target_cov_num, target_cov_den, alpha_ref_u8)` | 12-step binary search on alpha scale `[0.25 .. 4.0]` to preserve mip-0 alpha-test coverage. |
+
+## Native GPU Block Codecs (`tex/tex_codec.asm`)
+
+| Function | Purpose |
+| :--- | :--- |
+| `encode_bc1` / `decode_bc1` | 8 B/4×4 opaque 4-color + 1-bit punch-through alpha BC1 codec. |
+| `encode_bc3` / `decode_bc3` | 16 B/4×4 BC4 alpha + opaque BC1 RGB codec. |
+| `encode_bc4` / `decode_bc4` | 8 B/4×4 single-channel R codec (8-level & 6-level+0/255 modes). |
+| `encode_bc5` / `decode_bc5` | 16 B/4×4 dual-channel normal XY codec with unit Z reconstruction on decode. |
+| `encode_bc7` / `decode_bc7` | 16 B/4×4 Khronos BPTC Mode 6 (RGBA) & Mode 1 (2-subset opaque RGB) codec. |
+| `encode_astc_4x4` / `decode_astc_4x4` | 16 B/4×4 Khronos ASTC LDR codec (Void-Extent constant, CEM 8 3-bit weights, CEM 12 2-bit weights). |
+| `encode_blocks` / `decode_blocks` | Unified format dispatchers across `BC1`, `BC3`, `BC4`, `BC5`, `BC7`, and `ASTC_4X4`. |
 
 ### Error Codes
 

@@ -6,6 +6,8 @@ import "std/mem.asm" as smem
 import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/blake3.asm" as blake3
 import "tex/tex.asm" as tex
+import "tex/tex_mip.asm" as tex_mip
+import "tex/tex_codec.asm" as tex_codec
 
 export struct TestWorkspace
     b3_scratch:   [1872]u8
@@ -18,6 +20,8 @@ export struct TestWorkspace
     mip1_src:     [1024]u8
     mip2_src:     [256]u8
     dec_buf:      [4096]u8
+    rgba_a:       [16384]u8
+    rgba_b:       [16384]u8
 end
 
 region text
@@ -881,6 +885,461 @@ region text
         local ov_lay: tex.TexMipLayout
         if tex.mip_layout(&ov_q, &ov_lay) ~= tex.ERR_INVAL then
             return 638
+        end
+
+        return 0
+    end
+
+    // Helper: compute MSE * 100 across RGBA (or specified channel count: 1=R, 3=RGB, 4=RGBA).
+    function _compute_mse_x100(a: *const u8, b: *const u8, w: u32, h: u32, nch: u32): u64
+        local px: u64 = (w as u64) * (h as u64)
+        local sum: u64 = 0
+        local i: u64 = 0
+        while i < px do
+            local base: u64 = i * 4
+            local c: u32 = 0
+            while c < nch do
+                local va: i64 = _ptr_const_add(a, base + (c as u64)).* as i64
+                local vb: i64 = _ptr_const_add(b, base + (c as u64)).* as i64
+                local d: i64 = va - vb
+                sum = sum + ((d * d) as u64)
+                c = c + 1
+            end
+            i = i + 1
+        end
+        return (sum * 100) / (px * (nch as u64))
+    end
+
+    // Test 7: Semantic Mip Generation (sRGB Albedo, Linear, Normal, Alpha Coverage).
+    export function test_semantic_mips(ws: *TestWorkspace): i64
+        // 7a. SRGB_ALBEDO: 2x2 black/white checkerboard -> linear 0.5 -> sRGB ~188 (NOT naive 127)
+        local chk: [16]u8
+        // (0,0)=black, (1,0)=white, (0,1)=white, (1,1)=black, all alpha=255
+        chk[0] = 0;   chk[1] = 0;   chk[2] = 0;   chk[3] = 255
+        chk[4] = 255; chk[5] = 255; chk[6] = 255; chk[7] = 255
+        chk[8] = 255; chk[9] = 255; chk[10] = 255; chk[11] = 255
+        chk[12] = 0;  chk[13] = 0;  chk[14] = 0;  chk[15] = 255
+
+        local out1: [4]u8
+        if tex_mip.downsample_mip(&chk[0], 2, 2, &out1[0], tex_mip.TEX_MIP_SRGB_ALBEDO, 128) ~= tex.OK then
+            return 701
+        end
+        if out1[0] < 187 or out1[0] > 189 or out1[1] ~= out1[0] or out1[2] ~= out1[0] or out1[3] ~= 255 then
+            return 702
+        end
+
+        // 7b. Premultiplied alpha: 1 opaque white + 3 transparent black -> RGB stays 255 (no dark halo), A=64
+        chk[0] = 255; chk[1] = 255; chk[2] = 255; chk[3] = 255
+        chk[4] = 0;   chk[5] = 0;   chk[6] = 0;   chk[7] = 0
+        chk[8] = 0;   chk[9] = 0;   chk[10] = 0;  chk[11] = 0
+        chk[12] = 0;  chk[13] = 0;  chk[14] = 0;  chk[15] = 0
+        if tex_mip.downsample_mip(&chk[0], 2, 2, &out1[0], tex_mip.TEX_MIP_SRGB_ALBEDO, 128) ~= tex.OK then
+            return 703
+        end
+        if out1[0] ~= 255 or out1[1] ~= 255 or out1[2] ~= 255 or out1[3] < 63 or out1[3] > 65 then
+            return 704
+        end
+
+        // 7c. LINEAR: 2x2 black/white -> 128
+        chk[0] = 0;   chk[1] = 0;   chk[2] = 0;   chk[3] = 255
+        chk[4] = 255; chk[5] = 255; chk[6] = 255; chk[7] = 255
+        chk[8] = 255; chk[9] = 255; chk[10] = 255; chk[11] = 255
+        chk[12] = 0;  chk[13] = 0;  chk[14] = 0;  chk[15] = 255
+        if tex_mip.downsample_mip(&chk[0], 2, 2, &out1[0], tex_mip.TEX_MIP_LINEAR, 128) ~= tex.OK then
+            return 705
+        end
+        if out1[0] < 127 or out1[0] > 128 or out1[3] ~= 255 then
+            return 706
+        end
+
+        // 7d. NORMAL: 2x2 angled normals (+/-0.5, 0, 0.866) -> unit (0, 0, 1) == (128, 128, 255)
+        // nx = -0.5 -> r=64, nx = +0.5 -> r=191; ny = 0 -> g=128; nz = 0.866 -> b=238
+        chk[0] = 64;  chk[1] = 128; chk[2] = 238; chk[3] = 255
+        chk[4] = 191; chk[5] = 128; chk[6] = 238; chk[7] = 255
+        chk[8] = 191; chk[9] = 128; chk[10] = 238; chk[11] = 255
+        chk[12] = 64; chk[13] = 128; chk[14] = 238; chk[15] = 255
+        if tex_mip.downsample_mip(&chk[0], 2, 2, &out1[0], tex_mip.TEX_MIP_NORMAL, 128) ~= tex.OK then
+            return 707
+        end
+        if out1[0] < 127 or out1[0] > 128 or out1[1] < 127 or out1[1] > 128 or out1[2] ~= 255 then
+            return 708
+        end
+
+        // 7e. NORMAL with B == 0 (Z reconstruction): same (+/-0.5, 0) -> (128, 128, 255)
+        chk[2] = 0; chk[6] = 0; chk[10] = 0; chk[14] = 0
+        if tex_mip.downsample_mip(&chk[0], 2, 2, &out1[0], tex_mip.TEX_MIP_NORMAL, 128) ~= tex.OK then
+            return 709
+        end
+        if out1[0] < 127 or out1[0] > 128 or out1[1] < 127 or out1[1] > 128 or out1[2] ~= 255 then
+            return 710
+        end
+
+        // 7f. Odd/NPOT 3x1 linear: edge texel at x=2 (255) MUST contribute (avg of 0, 0, 255 = 85)
+        local odd3: [12]u8
+        odd3[0] = 0; odd3[1] = 0; odd3[2] = 0; odd3[3] = 255
+        odd3[4] = 0; odd3[5] = 0; odd3[6] = 0; odd3[7] = 255
+        odd3[8] = 255; odd3[9] = 255; odd3[10] = 255; odd3[11] = 255
+        if tex_mip.downsample_mip(&odd3[0], 3, 1, &out1[0], tex_mip.TEX_MIP_LINEAR, 128) ~= tex.OK then
+            return 711
+        end
+        if out1[0] < 84 or out1[0] > 86 then
+            return 712
+        end
+
+        // 7g. ALPHA_COVERAGE: 64x64 sparse leaf alpha mask across 4 mip levels (64->32->16->8)
+        // Non-periodic multi-scale foliage canopy (~45% coverage at alpha_ref=128)
+        local y: u32 = 0
+        while y < 64 do
+            local x: u32 = 0
+            while x < 64 do
+                local hval: u32 = ((x * 73 + y * 151 + (x * y) * 19) ^ (x * 13 + y * 29)) & 255
+                // Combine coarse canopy shape + fine leaf variation for smooth mip alpha histogram
+                local dx_c: i64 = (x as i64) - 32
+                local dy_c: i64 = (y as i64) - 32
+                local r2: i64 = dx_c * dx_c + dy_c * dy_c
+                local av_i: i64 = 240 - (r2 / 5) + (((hval as i64) - 128) / 2)
+                local av: u8 = 0
+                if av_i <= 0 then
+                    av = 0
+                elseif av_i >= 255 then
+                    av = 255
+                else
+                    av = av_i as u8
+                end
+                local off: u64 = (((y as u64) * 64) + (x as u64)) * 4
+                ws.rgba_a[off] = 60
+                ws.rgba_a[off + 1] = 160
+                ws.rgba_a[off + 2] = 50
+                ws.rgba_a[off + 3] = av
+                x = x + 1
+            end
+            y = y + 1
+        end
+
+        local cov0_num: u64 = tex_mip.measure_alpha_coverage(&ws.rgba_a[0], 64, 64, 128)
+        local cov0_den: u64 = 64 * 64
+        if cov0_num == 0 or cov0_num == cov0_den then
+            return 713
+        end
+
+        // Downsample 64->32 (into rgba_b), 32->16 (into rgba_a), 16->8 (into rgba_b)
+        // preserving exact mip-0 coverage at each level within <= 3%
+        local cur_w: u32 = 64
+        local cur_h: u32 = 64
+        local lvl: u32 = 0
+        while lvl < 3 do
+            local next_w: u32 = cur_w >> 1
+            local next_h: u32 = cur_h >> 1
+            local src_p: *const u8 = &ws.rgba_a[0]
+            local dst_p: *u8 = &ws.rgba_b[0]
+            if (lvl & 1) == 1 then
+                src_p = &ws.rgba_b[0]
+                dst_p = &ws.rgba_a[0]
+            end
+            if tex_mip.downsample_mip(src_p, cur_w, cur_h, dst_p, tex_mip.TEX_MIP_ALPHA_COVERAGE, 0) ~= tex.OK then
+                return 714
+            end
+            if tex_mip.preserve_alpha_coverage(dst_p, next_w, next_h, cov0_num, cov0_den, 128) ~= tex.OK then
+                return 715
+            end
+            local c_num: u64 = tex_mip.measure_alpha_coverage(dst_p as *const u8, next_w, next_h, 128)
+            local c_den: u64 = (next_w as u64) * (next_h as u64)
+            // |c_num/c_den - cov0_num/cov0_den| <= 0.03 -> |c_num*cov0_den - cov0_num*c_den| * 100 <= 3 * c_den * cov0_den
+            local lhs: u64 = c_num * cov0_den
+            local rhs: u64 = cov0_num * c_den
+            local diff: u64 = 0
+            if lhs > rhs then
+                diff = lhs - rhs
+            else
+                diff = rhs - lhs
+            end
+            if diff * 100 > 3 * c_den * cov0_den then
+                return 716 + (lvl as i64)
+            end
+            cur_w = next_w
+            cur_h = next_h
+            lvl = lvl + 1
+        end
+
+        return 0
+    end
+
+    // Helper: pack encoded blocks into TEX1, validate, decode_mip, decode_blocks -> rgba_b.
+    function _roundtrip_codec_tex1(
+        ws: *TestWorkspace,
+        fmt: u16,
+        cs: u8,
+        w: u32,
+        h: u32,
+        src_rgba: *const u8
+    ): i64
+        local blk_len, enc_rc = tex_codec.encode_blocks(fmt, src_rgba, w, h, &ws.mip0_src[0], 4096)
+        if enc_rc ~= tex.OK or blk_len == 0 then
+            return 1
+        end
+
+        local opts: tex.TexEncodeOpts
+        local tmp: *u8 = smem.zero(&opts as *u8, sizeof(tex.TexEncodeOpts))
+        opts.pixel_format = fmt
+        opts.dimension = tex.TEX_DIM_2D
+        opts.color_space = cs
+        opts.mip_count = 1
+        opts.tail_mip_count = 1
+        opts.page_shift = 12
+        opts.max_aniso = 8
+        opts.width = w
+        opts.height = h
+        opts.depth_or_layers = 1
+
+        local mips: [1]tex.TexMipInput
+        tmp = smem.zero(&mips[0] as *u8, sizeof(tex.TexMipInput))
+        mips[0].data = &ws.mip0_src[0]
+        mips[0].len = blk_len as u64
+        mips[0].compression = tex.TEX_COMP_LZ4
+
+        local out_len: usize = 0
+        local req: tex.TexEncodeReq
+        req.opts = &opts
+        req.mips = &mips[0]
+        req.dst = &ws.enc_buf[0]
+        req.dst_cap = 32768
+        req.b3_scratch = &ws.b3_scratch[0]
+        req.comp_scratch = &ws.comp_scratch[0]
+        req.comp_cap = 163840
+        req.out_bytes = &out_len
+
+        if tex.encode(&req) ~= tex.OK then
+            return 2
+        end
+        if tex.validate(&ws.enc_buf[0], out_len, &ws.b3_scratch[0]) ~= tex.OK then
+            return 3
+        end
+
+        local hdr: tex.TexHeader
+        if tex.open_header(&ws.enc_buf[0], out_len, &hdr) ~= tex.OK then
+            return 4
+        end
+        local desc: tex.TexMipDesc
+        if tex.get_mip_desc(&ws.enc_buf[0], out_len, &hdr, 0, &desc) ~= tex.OK then
+            return 5
+        end
+        if tex.decode_mip(&ws.enc_buf[0], out_len, &desc, &ws.dec_buf[0], 4096, nil) ~= tex.OK then
+            return 6
+        end
+        if not smem.eq(&ws.dec_buf[0], &ws.mip0_src[0], blk_len) then
+            return 7
+        end
+
+        local dreq: tex_codec.TexBlockDecodeReq
+        dreq.blocks = &ws.dec_buf[0]
+        dreq.blocks_len = blk_len
+        dreq.dst_rgba = &ws.rgba_b[0]
+        dreq.dst_cap = 16384
+        dreq.width = w
+        dreq.height = h
+        dreq.fmt = fmt
+        dreq._pad0 = 0
+        dreq._pad1 = 0
+        if tex_codec.decode_blocks(&dreq) ~= tex.OK then
+            return 8
+        end
+        return 0
+    end
+
+    // Test 8: Native GPU Block Codecs (BC1, BC3, BC4, BC5, BC7, ASTC_4X4) + TEX1 Round-Trip.
+    export function test_gpu_codecs_and_tex1(ws: *TestWorkspace): i64
+        local w: u32 = 19
+        local h: u32 = 13
+
+        // 8a. Fill NPOT 19x13 smooth opaque RGB gradient into rgba_a
+        local y: u32 = 0
+        while y < h do
+            local x: u32 = 0
+            while x < w do
+                local off: u64 = (((y as u64) * (w as u64)) + (x as u64)) * 4
+                ws.rgba_a[off] = (20 + x * 6 + y * 5) as u8
+                ws.rgba_a[off + 1] = (30 + x * 4 + y * 7) as u8
+                ws.rgba_a[off + 2] = (40 + (x + y) * 5) as u8
+                ws.rgba_a[off + 3] = 255
+                x = x + 1
+            end
+            y = y + 1
+        end
+
+        // BC1 opaque (MSE <= 40 -> mse_x100 <= 4000)
+        if _roundtrip_codec_tex1(ws, tex.TEX_FMT_BC1, tex.TEX_CS_SRGB, w, h, &ws.rgba_a[0]) ~= 0 then
+            return 801
+        end
+        if _compute_mse_x100(&ws.rgba_a[0], &ws.rgba_b[0], w, h, 3) > 4000 then
+            return 802
+        end
+
+        // BC4 single-channel R (MSE <= 40 -> mse_x100 <= 4000)
+        if _roundtrip_codec_tex1(ws, tex.TEX_FMT_BC4, tex.TEX_CS_LINEAR, w, h, &ws.rgba_a[0]) ~= 0 then
+            return 803
+        end
+        if _compute_mse_x100(&ws.rgba_a[0], &ws.rgba_b[0], w, h, 1) > 4000 then
+            return 804
+        end
+
+        // BC7 opaque (Mode 6 + Mode 1 selection, MSE <= 25 -> mse_x100 <= 2500)
+        if _roundtrip_codec_tex1(ws, tex.TEX_FMT_BC7, tex.TEX_CS_SRGB, w, h, &ws.rgba_a[0]) ~= 0 then
+            return 805
+        end
+        if _compute_mse_x100(&ws.rgba_a[0], &ws.rgba_b[0], w, h, 4) > 2500 then
+            return 806
+        end
+
+        // ASTC_4X4 opaque (CEM 8 + 3-bit weights, MSE <= 25 -> mse_x100 <= 2500)
+        if _roundtrip_codec_tex1(ws, tex.TEX_FMT_ASTC_4X4, tex.TEX_CS_SRGB, w, h, &ws.rgba_a[0]) ~= 0 then
+            return 807
+        end
+        if _compute_mse_x100(&ws.rgba_a[0], &ws.rgba_b[0], w, h, 4) > 2500 then
+            return 808
+        end
+
+        // 8b. Fill NPOT 19x13 smooth RGBA gradient with alpha variation
+        y = 0
+        while y < h do
+            local x: u32 = 0
+            while x < w do
+                local off: u64 = (((y as u64) * (w as u64)) + (x as u64)) * 4
+                ws.rgba_a[off] = (25 + x * 5 + y * 4) as u8
+                ws.rgba_a[off + 1] = (40 + x * 4 + y * 6) as u8
+                ws.rgba_a[off + 2] = (50 + (x + y) * 5) as u8
+                ws.rgba_a[off + 3] = (60 + x * 5 + y * 4) as u8
+                x = x + 1
+            end
+            y = y + 1
+        end
+
+        // BC3 (MSE <= 25)
+        if _roundtrip_codec_tex1(ws, tex.TEX_FMT_BC3, tex.TEX_CS_SRGB, w, h, &ws.rgba_a[0]) ~= 0 then
+            return 809
+        end
+        if _compute_mse_x100(&ws.rgba_a[0], &ws.rgba_b[0], w, h, 4) > 2500 then
+            return 810
+        end
+
+        // BC7 RGBA (Mode 6, MSE <= 25)
+        if _roundtrip_codec_tex1(ws, tex.TEX_FMT_BC7, tex.TEX_CS_SRGB, w, h, &ws.rgba_a[0]) ~= 0 then
+            return 811
+        end
+        if _compute_mse_x100(&ws.rgba_a[0], &ws.rgba_b[0], w, h, 4) > 2500 then
+            return 812
+        end
+
+        // ASTC_4X4 RGBA (CEM 12 + 2-bit weights, MSE <= 25)
+        if _roundtrip_codec_tex1(ws, tex.TEX_FMT_ASTC_4X4, tex.TEX_CS_SRGB, w, h, &ws.rgba_a[0]) ~= 0 then
+            return 813
+        end
+        if _compute_mse_x100(&ws.rgba_a[0], &ws.rgba_b[0], w, h, 4) > 2500 then
+            return 814
+        end
+
+        // 8c. BC5 unit normal map (reconstructs Z into B, A = 255)
+        y = 0
+        while y < h do
+            local x: u32 = 0
+            while x < w do
+                local nx: f64 = ((x as f64) / 18.0 - 0.5) * 0.8
+                local ny: f64 = ((y as f64) / 12.0 - 0.5) * 0.8
+                local nz2: f64 = 1.0 - nx * nx - ny * ny
+                // Newton sqrt for reference Z
+                local nz: f64 = 1.0
+                local k: u32 = 0
+                while k < 12 do
+                    nz = 0.5 * (nz + nz2 / nz)
+                    k = k + 1
+                end
+                local off: u64 = (((y as u64) * (w as u64)) + (x as u64)) * 4
+                ws.rgba_a[off] = (((nx * 0.5 + 0.5) * 255.0 + 0.5) as u32) as u8
+                ws.rgba_a[off + 1] = (((ny * 0.5 + 0.5) * 255.0 + 0.5) as u32) as u8
+                ws.rgba_a[off + 2] = (((nz * 0.5 + 0.5) * 255.0 + 0.5) as u32) as u8
+                ws.rgba_a[off + 3] = 255
+                x = x + 1
+            end
+            y = y + 1
+        end
+        if _roundtrip_codec_tex1(ws, tex.TEX_FMT_BC5, tex.TEX_CS_LINEAR, w, h, &ws.rgba_a[0]) ~= 0 then
+            return 815
+        end
+        if _compute_mse_x100(&ws.rgba_a[0], &ws.rgba_b[0], w, h, 4) > 4000 then
+            return 816
+        end
+
+        // 8d. ASTC_4X4 exact Void-Extent LDR constant block
+        local cblk: [64]u8
+        local ci: u32 = 0
+        while ci < 16 do
+            cblk[ci * 4] = 42
+            cblk[ci * 4 + 1] = 137
+            cblk[ci * 4 + 2] = 211
+            cblk[ci * 4 + 3] = 180
+            ci = ci + 1
+        end
+        local ve_out: [16]u8
+        local ve_len, ve_rc = tex_codec.encode_astc_4x4(&cblk[0], 4, 4, &ve_out[0], 16)
+        if ve_rc ~= tex.OK or ve_len ~= 16 then
+            return 817
+        end
+        // Verify exact Void-Extent LDR header bytes: lo = 0xFFFFFFFFFFFFFDFC
+        if ve_out[0] ~= 0xFC or ve_out[1] ~= 0xFD or ve_out[2] ~= 0xFF or ve_out[7] ~= 0xFF then
+            return 818
+        end
+        local ve_dec: [64]u8
+        if tex_codec.decode_astc_4x4(&ve_out[0], 16, 4, 4, &ve_dec[0], 64) ~= tex.OK then
+            return 819
+        end
+        if not smem.eq(&ve_dec[0], &cblk[0], 64) then
+            return 820
+        end
+
+        // 8e. BC1 exact 1-bit punch-through alpha
+        local pblk: [64]u8
+        ci = 0
+        while ci < 16 do
+            if ci < 8 then
+                pblk[ci * 4] = 200
+                pblk[ci * 4 + 1] = 100
+                pblk[ci * 4 + 2] = 50
+                pblk[ci * 4 + 3] = 255
+            else
+                pblk[ci * 4] = 10
+                pblk[ci * 4 + 1] = 20
+                pblk[ci * 4 + 2] = 30
+                pblk[ci * 4 + 3] = 0
+            end
+            ci = ci + 1
+        end
+        local bc1_out: [8]u8
+        local bc1_len, bc1_rc = tex_codec.encode_bc1(&pblk[0], 4, 4, &bc1_out[0], 8)
+        if bc1_rc ~= tex.OK or bc1_len ~= 8 then
+            return 821
+        end
+        local bc1_dec: [64]u8
+        if tex_codec.decode_bc1(&bc1_out[0], 8, 4, 4, &bc1_dec[0], 64) ~= tex.OK then
+            return 822
+        end
+        ci = 0
+        while ci < 16 do
+            if ci < 8 then
+                if bc1_dec[ci * 4 + 3] ~= 255 then
+                    return 823
+                end
+            else
+                if bc1_dec[ci * 4] ~= 0 or bc1_dec[ci * 4 + 1] ~= 0 or bc1_dec[ci * 4 + 2] ~= 0 or bc1_dec[ci * 4 + 3] ~= 0 then
+                    return 824
+                end
+            end
+            ci = ci + 1
+        end
+
+        // 8f. BC7 reserved 0x00 mode byte cleanly returns ERR_INVAL
+        local bad_bc7: [16]u8
+        local tmp2: *u8 = smem.zero(&bad_bc7[0], 16)
+        if tex_codec.decode_bc7(&bad_bc7[0], 16, 4, 4, &bc1_dec[0], 64) ~= tex.ERR_INVAL then
+            return 825
         end
 
         return 0

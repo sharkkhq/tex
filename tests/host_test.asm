@@ -16,6 +16,8 @@ import "std/crypto/blake3.asm" as blake3
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
 import "tex/tex.asm" as tex
+import "tex/tex_mip.asm" as tex_mip
+import "tex/tex_codec.asm" as tex_codec
 import "tests/test_core.asm" as tc
 
 ehdr:
@@ -44,7 +46,7 @@ end
 contract host_main
     inputs    none
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 
@@ -112,11 +114,45 @@ run_case:
                 t1 += 1
                 mem64[t0] = t1
             else
+                // Format 3-digit decimal rc into rc_buf (" [rc=000]")
+                addr @t0, rc_buf
+                t1 = 32
+                mem8[t0] = t1
+                t1 = 91
+                mem8[t0 + 1] = t1
+                t1 = 114
+                mem8[t0 + 2] = t1
+                t1 = 99
+                mem8[t0 + 3] = t1
+                t1 = 61
+                mem8[t0 + 4] = t1
+                // hundreds, tens, ones of s_rc
+                a0 := s_rc
+                a1 = 48
+                while a0 >=u 100 do
+                    a0 -= 100
+                    a1 += 1
+                end
+                mem8[t0 + 5] = a1
+                a1 = 48
+                while a0 >=u 10 do
+                    a0 -= 10
+                    a1 += 1
+                end
+                mem8[t0 + 6] = a1
+                a0 += 48
+                mem8[t0 + 7] = a0
+                t1 = 93
+                mem8[t0 + 8] = t1
+
                 addr @a0, s_fail
                 a1 = 6
                 invoke print_str
                 a0 := s_name
                 a1 := s_nlen
+                invoke print_str
+                addr @a0, rc_buf
+                a1 = 9
                 invoke print_str
                 addr @a0, s_nl
                 a1 = 1
@@ -190,6 +226,22 @@ host_main:
             movi @a1, tn_6_e - tn_6
             invoke run_case
 
+            // 7. Semantic mip generation (sRGB albedo, linear, normal, alpha coverage)
+            addr @a0, workspace
+            invoke tc.test_semantic_mips
+            a2 := r0
+            addr @a0, tn_7
+            movi @a1, tn_7_e - tn_7
+            invoke run_case
+
+            // 8. Native GPU block codecs (BC1/BC3/BC4/BC5/BC7/ASTC_4X4) + TEX1 round-trip
+            addr @a0, workspace
+            invoke tc.test_gpu_codecs_and_tex1
+            a2 := r0
+            addr @a0, tn_8
+            movi @a1, tn_8_e - tn_8
+            invoke run_case
+
             addr @t0, n_fail
             t1 = mem64[t0]
             if t1 == 0 then
@@ -216,6 +268,8 @@ emit blake3.text
 emit lz4.text
 emit zstd.text
 emit tex.text
+emit tex_mip.text
+emit tex_codec.text
 emit tc.text
 
 align 16
@@ -224,7 +278,7 @@ emit crc32c.rodata
 s_pass:      byte "PASS: "
 s_fail:      byte "FAIL: "
 s_nl:        byte 10
-s_all_ok:    byte "ALL TEX1 TESTS PASSED (6/6)\n"
+s_all_ok:    byte "ALL TEX1 TESTS PASSED (8/8)\n"
 s_all_ok_e:
 s_some_fail: byte "TEX1 TEST SUITE FAILED\n"
 s_some_fail_e:
@@ -241,6 +295,10 @@ tn_5: byte "5. 3D volume (depth >> m) round-trip + unaligned +3 byte parse"
 tn_5_e:
 tn_6: byte "6. Negative adversarial matrix (color-space, cube, wrap, NaN/Inf, order, align, flags, CRC/BLAKE3, bounds)"
 tn_6_e:
+tn_7: byte "7. Semantic mip generation (sRGB EOTF/OETF, premul alpha, normal renorm/Z-derive, NPOT, alpha coverage)"
+tn_7_e:
+tn_8: byte "8. Native GPU block codecs (BC1/BC3/BC4/BC5/BC7/ASTC_4X4) + NPOT PSNR + Void-Extent + punch-through + TEX1"
+tn_8_e:
 
 text_end:
 if_abi darwin_a64
@@ -253,6 +311,7 @@ file_end:
 region bss, address=file_end
 bss_start:
     workspace: reserve u8[tc.TestWorkspace.SIZE], align=16
+    rc_buf:    reserve u8[16], align=8
     n_pass:    reserve u64, align=8
     n_fail:    reserve u64, align=8
 bss_end:

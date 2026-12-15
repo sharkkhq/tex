@@ -5,6 +5,8 @@ import "std/mem.asm" as smem
 import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/blake3.asm" as blake3
 import "tex/tex.asm" as tex
+import "tex/tex_mip.asm" as tex_mip
+import "tex/tex_codec.asm" as tex_codec
 struct TestWorkspace, layout=c
     b3_scratch: u8[1872] // hydro: [1872]u8
     comp_scratch: u8[163840] // hydro: [163840]u8
@@ -16,8 +18,10 @@ struct TestWorkspace, layout=c
     mip1_src: u8[1024] // hydro: [1024]u8
     mip2_src: u8[256] // hydro: [256]u8
     dec_buf: u8[4096] // hydro: [4096]u8
+    rgba_a: u8[16384] // hydro: [16384]u8
+    rgba_b: u8[16384] // hydro: [16384]u8
 end
-assert TestWorkspace.SIZE == 420960
+assert TestWorkspace.SIZE == 453728
 assert TestWorkspace.b3_scratch == 0
 assert TestWorkspace.comp_scratch == 1872
 assert TestWorkspace.dec_scratch == 165712
@@ -28,90 +32,140 @@ assert TestWorkspace.mip0_src == 411488
 assert TestWorkspace.mip1_src == 415584
 assert TestWorkspace.mip2_src == 416608
 assert TestWorkspace.dec_buf == 416864
+assert TestWorkspace.rgba_a == 420960
+assert TestWorkspace.rgba_b == 437344
 
 contract _ptr_const_add
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract _ptr_mut_add
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract _fill_pattern
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract _recompute_hdr_crc
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 contract _recompute_hashes
     inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 // hydro: function test_mip_layout(): i64
 contract test_mip_layout
     inputs    none
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 // hydro: function test_bc7_srgb_roundtrip(ws: *TestWorkspace): i64
 contract test_bc7_srgb_roundtrip
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 // hydro: function test_bc5_normal_roundtrip(ws: *TestWorkspace): i64
 contract test_bc5_normal_roundtrip
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 // hydro: function test_cubemap_roundtrip(ws: *TestWorkspace): i64
 contract test_cubemap_roundtrip
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 // hydro: function test_3d_and_unaligned(ws: *TestWorkspace): i64
 contract test_3d_and_unaligned
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 // hydro: function test_adversarial_matrix(ws: *TestWorkspace): i64
 contract test_adversarial_matrix
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+if_abi win64_x64
+    contract _compute_mse_x100
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+        outputs   abi.ret0
+        clobbers  abi.volatile, flags
+        stack_net 0
+    end
+else
+contract _compute_mse_x100
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+end
+// hydro: function test_semantic_mips(ws: *TestWorkspace): i64
+contract test_semantic_mips
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+if_abi win64_x64
+    contract _roundtrip_codec_tex1
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+        outputs   abi.ret0
+        clobbers  abi.volatile, flags
+        stack_net 0
+    end
+else
+contract _roundtrip_codec_tex1
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+end
+// hydro: function test_gpu_codecs_and_tex1(ws: *TestWorkspace): i64
+contract test_gpu_codecs_and_tex1
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
     stack_net 0
 end
 region text
+// @hydro-local _ptr_const_add p const*u8 tests/test_core.hydro 29 1 0 0 8 7
+// @hydro-local _ptr_const_add off u64 tests/test_core.hydro 29 1 1 0 8 7
+// @loc tests/test_core.hydro:29
 align 4
 _ptr_const_add:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1
         frame save abi.s0, abi.s1, align 16
             r_s0 := a0
             r_s1 := a1
+        // @loc tests/test_core.hydro:30
             t0 := r_s0
             t0 += r_s1
             r0 := t0
@@ -120,16 +174,20 @@ _ptr_const_add:
         ret
     end
 
+// @hydro-local _ptr_mut_add p *u8 tests/test_core.hydro 33 1 0 0 8 7
+// @hydro-local _ptr_mut_add off u64 tests/test_core.hydro 33 1 1 0 8 7
+// @loc tests/test_core.hydro:33
 align 4
 _ptr_mut_add:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1
         frame save abi.s0, abi.s1, align 16
             r_s0 := a0
             r_s1 := a1
+        // @loc tests/test_core.hydro:34
             t0 := r_s0
             t0 += r_s1
             r0 := t0
@@ -138,10 +196,17 @@ _ptr_mut_add:
         ret
     end
 
+// @hydro-local _fill_pattern dst *u8 tests/test_core.hydro 38 1 3 0 8 7
+// @hydro-local _fill_pattern len usize tests/test_core.hydro 38 1 4 0 8 7
+// @hydro-local _fill_pattern seed u8 tests/test_core.hydro 38 0 0 0 1 3
+// @hydro-local _fill_pattern i usize tests/test_core.hydro 39 1 0 0 8 6
+// @hydro-local _fill_pattern v u8 tests/test_core.hydro 41 1 1 0 1 6
+// @hydro-local _fill_pattern p *u8 tests/test_core.hydro 45 1 2 0 8 6
+// @loc tests/test_core.hydro:38
 align 4
 _fill_pattern:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
@@ -151,11 +216,14 @@ _fill_pattern:
             t0 := a2
             t0 = zext8(t0)
             mem64[stack + frame.l2] = t0
+        // @loc tests/test_core.hydro:39
             r_s0 = 0
+        // @loc tests/test_core.hydro:40
             .L0:
             if r_s0 >=u r_s4 then
                 goto .L1
             end
+        // @loc tests/test_core.hydro:41
             t0 := r_s0
             t1 = 15
             t0 &= t1
@@ -164,15 +232,18 @@ _fill_pattern:
             t0 += t1
             t0 = zext8(t0)
             r_s1 := t0
+        // @loc tests/test_core.hydro:42
             t0 := r_s0
             t1 = 32
             t0 &= t1
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:43
             t0 := r_s1
             t1 = 90
             t0 ~= t1
             r_s1 := t0
             end
+        // @loc tests/test_core.hydro:45
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s3
@@ -182,8 +253,10 @@ _fill_pattern:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s2 := t0
+        // @loc tests/test_core.hydro:46
             t0 := r_s1
             mem8[r_s2] = t0
+        // @loc tests/test_core.hydro:47
             t0 := r_s0
             t0 += 1
             r_s0 := t0
@@ -194,15 +267,23 @@ _fill_pattern:
         ret
     end
 
+// @hydro-local _recompute_hdr_crc buf *u8 tests/test_core.hydro 52 1 1 0 8 7
+// @hydro-local _recompute_hdr_crc h tex.TexHeader tests/test_core.hydro 53 0 0 0 128 2
+// @hydro-local _recompute_hdr_crc tmp *u8 tests/test_core.hydro 54 1 3 0 8 6
+// @hydro-local _recompute_hdr_crc p const*u8 tests/test_core.hydro 55 1 2 0 8 6
+// @hydro-local _recompute_hdr_crc c u32 tests/test_core.hydro 56 1 0 0 4 6
+// @loc tests/test_core.hydro:52
 align 4
 _recompute_hdr_crc:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l1: u8[128], e0: u64, e1: u64), align 16
             r_s1 := a0
+        // @loc tests/test_core.hydro:53
+        // @loc tests/test_core.hydro:54
             addr_stack @t0, frame.l1
             a0 := t0
             t0 := r_s1
@@ -211,8 +292,10 @@ _recompute_hdr_crc:
             invoke smem.copy
             t0 := r0
             r_s3 := t0
+        // @loc tests/test_core.hydro:55
             addr_stack @t0, frame.l1
             r_s2 := t0
+        // @loc tests/test_core.hydro:56
             a0 = 0
             a1 := r_s2
             a2 = 120
@@ -220,6 +303,7 @@ _recompute_hdr_crc:
             t0 := r0
             t0:32 := t0:32
             r_s0 := t0
+        // @loc tests/test_core.hydro:57
             t0 := r_s0
             mem64[stack + frame.e0] = t0
             t0 := r_s2
@@ -232,12 +316,14 @@ _recompute_hdr_crc:
             t0 := r0
             t0:32 := t0:32
             r_s0 := t0
+        // @loc tests/test_core.hydro:58
             addr_stack @t0, frame.l1
             t0 += 120
             mem64[stack + frame.e0] = t0
             t0 := r_s0
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:59
             a0 := r_s1
             addr_stack @t0, frame.l1
             a1 := t0
@@ -250,16 +336,26 @@ _recompute_hdr_crc:
         ret
     end
 
+// @hydro-local _recompute_hashes buf *u8 tests/test_core.hydro 63 1 0 0 8 7
+// @hydro-local _recompute_hashes b3_scratch *u8 tests/test_core.hydro 63 1 4 0 8 7
+// @hydro-local _recompute_hashes h tex.TexHeader tests/test_core.hydro 64 0 0 0 128 2
+// @hydro-local _recompute_hashes tmp *u8 tests/test_core.hydro 65 0 0 128 8 2
+// @hydro-local _recompute_hashes ctx *blake3.Blake3Ctx tests/test_core.hydro 66 1 1 0 8 6
+// @hydro-local _recompute_hashes p const*u8 tests/test_core.hydro 70 1 3 0 8 6
+// @hydro-local _recompute_hashes c u32 tests/test_core.hydro 71 1 2 0 4 6
+// @loc tests/test_core.hydro:63
 align 4
 _recompute_hashes:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u8[128], l3: u64, e0: u64, e1: u64, e2: u64, e3: u64), align 16
             r_s0 := a0
             r_s4 := a1
+        // @loc tests/test_core.hydro:64
+        // @loc tests/test_core.hydro:65
             addr_stack @t0, frame.l2
             a0 := t0
             t0 := r_s0
@@ -268,10 +364,13 @@ _recompute_hashes:
             invoke smem.copy
             t0 := r0
             mem64[stack + frame.l3] = t0
+        // @loc tests/test_core.hydro:66
             t0 := r_s4
             r_s1 := t0
+        // @loc tests/test_core.hydro:67
             a0 := r_s1
             invoke blake3.init
+        // @loc tests/test_core.hydro:68
             t0 := r_s1
             mem64[stack + frame.e0] = t0
             t0 := r_s0
@@ -298,6 +397,7 @@ _recompute_hashes:
             a0 = mem64[stack + frame.e0]
             a1 = mem64[stack + frame.e1]
             invoke blake3.update
+        // @loc tests/test_core.hydro:69
             a0 := r_s1
             addr_stack @t0, frame.l2
             t0 += 88
@@ -308,8 +408,10 @@ _recompute_hashes:
             a1 := t0
             a2 = 32
             invoke blake3.finish
+        // @loc tests/test_core.hydro:70
             addr_stack @t0, frame.l2
             r_s3 := t0
+        // @loc tests/test_core.hydro:71
             a0 = 0
             a1 := r_s3
             a2 = 120
@@ -317,6 +419,7 @@ _recompute_hashes:
             t0 := r0
             t0:32 := t0:32
             r_s2 := t0
+        // @loc tests/test_core.hydro:72
             t0 := r_s2
             mem64[stack + frame.e0] = t0
             t0 := r_s3
@@ -329,12 +432,14 @@ _recompute_hashes:
             t0 := r0
             t0:32 := t0:32
             r_s2 := t0
+        // @loc tests/test_core.hydro:73
             addr_stack @t0, frame.l2
             t0 += 120
             mem64[stack + frame.e0] = t0
             t0 := r_s2
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:74
             a0 := r_s0
             addr_stack @t0, frame.l2
             a1 := t0
@@ -347,48 +452,60 @@ _recompute_hashes:
         ret
     end
 
+// @hydro-local test_mip_layout q tex.TexMipQuery tests/test_core.hydro 79 0 0 0 16 2
+// @hydro-local test_mip_layout lay tex.TexMipLayout tests/test_core.hydro 80 0 0 16 24 2
+// @loc tests/test_core.hydro:78
 align 4
 test_mip_layout:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         frame save abi.lr, locals(l0: u8[16], l1: u8[24], e0: u64), align 16
+        // @loc tests/test_core.hydro:79
+        // @loc tests/test_core.hydro:80
+        // @loc tests/test_core.hydro:83
             addr_stack @t0, frame.l0
             mem64[stack + frame.e0] = t0
             t0 = 7
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:84
             addr_stack @t0, frame.l0
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:85
             addr_stack @t0, frame.l0
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:86
             addr_stack @t0, frame.l0
             t0 += 4
             mem64[stack + frame.e0] = t0
             t0 = 5
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:87
             addr_stack @t0, frame.l0
             t0 += 8
             mem64[stack + frame.e0] = t0
             t0 = 5
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:88
             addr_stack @t0, frame.l0
             t0 += 12
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:89
             addr_stack @t0, frame.l0
             a0 := t0
             addr_stack @t0, frame.l1
@@ -396,10 +513,12 @@ test_mip_layout:
             invoke tex.mip_layout
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:90
             t0 = 101
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:92
             addr_stack @t0, frame.l1
             t0 = mem32[t0]
             if t0 ~= 5 then
@@ -426,21 +545,25 @@ test_mip_layout:
                 goto .L2
             end
             .L3:
+        // @loc tests/test_core.hydro:93
             t0 = 102
             r0 := t0
             goto .ret
             .L2:
+        // @loc tests/test_core.hydro:97
             addr_stack @t0, frame.l0
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:98
             addr_stack @t0, frame.l0
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:99
             addr_stack @t0, frame.l0
             a0 := t0
             addr_stack @t0, frame.l1
@@ -448,10 +571,12 @@ test_mip_layout:
             invoke tex.mip_layout
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:100
             t0 = 103
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:102
             addr_stack @t0, frame.l1
             t0 = mem32[t0]
             if t0 ~= 1 then
@@ -473,45 +598,53 @@ test_mip_layout:
                 goto .L4
             end
             .L5:
+        // @loc tests/test_core.hydro:103
             t0 = 104
             r0 := t0
             goto .ret
             .L4:
+        // @loc tests/test_core.hydro:107
             addr_stack @t0, frame.l0
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:108
             addr_stack @t0, frame.l0
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:109
             addr_stack @t0, frame.l0
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:110
             addr_stack @t0, frame.l0
             t0 += 4
             mem64[stack + frame.e0] = t0
             t0 = 16
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:111
             addr_stack @t0, frame.l0
             t0 += 8
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:112
             addr_stack @t0, frame.l0
             t0 += 12
             mem64[stack + frame.e0] = t0
             t0 = 4
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:113
             addr_stack @t0, frame.l0
             a0 := t0
             addr_stack @t0, frame.l1
@@ -519,10 +652,12 @@ test_mip_layout:
             invoke tex.mip_layout
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:114
             t0 = 105
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:116
             addr_stack @t0, frame.l1
             t0 = mem32[t0 + 8]
             if t0 ~= 4 then
@@ -544,45 +679,53 @@ test_mip_layout:
                 goto .L6
             end
             .L7:
+        // @loc tests/test_core.hydro:117
             t0 = 106
             r0 := t0
             goto .ret
             .L6:
+        // @loc tests/test_core.hydro:121
             addr_stack @t0, frame.l0
             mem64[stack + frame.e0] = t0
             t0 = 10
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:122
             addr_stack @t0, frame.l0
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 4
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:123
             addr_stack @t0, frame.l0
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:124
             addr_stack @t0, frame.l0
             t0 += 4
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:125
             addr_stack @t0, frame.l0
             t0 += 8
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:126
             addr_stack @t0, frame.l0
             t0 += 12
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:127
             addr_stack @t0, frame.l0
             a0 := t0
             addr_stack @t0, frame.l1
@@ -590,10 +733,12 @@ test_mip_layout:
             invoke tex.mip_layout
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:128
             t0 = 107
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:130
             addr_stack @t0, frame.l1
             t0 = mem32[t0]
             if t0 ~= 2 then
@@ -625,45 +770,53 @@ test_mip_layout:
                 goto .L8
             end
             .L9:
+        // @loc tests/test_core.hydro:131
             t0 = 108
             r0 := t0
             goto .ret
             .L8:
+        // @loc tests/test_core.hydro:135
             addr_stack @t0, frame.l0
             mem64[stack + frame.e0] = t0
             t0 = 10
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:136
             addr_stack @t0, frame.l0
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:137
             addr_stack @t0, frame.l0
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:138
             addr_stack @t0, frame.l0
             t0 += 4
             mem64[stack + frame.e0] = t0
             movi @t0, 1073741824
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:139
             addr_stack @t0, frame.l0
             t0 += 8
             mem64[stack + frame.e0] = t0
             t0 = 4
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:140
             addr_stack @t0, frame.l0
             t0 += 12
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:141
             addr_stack @t0, frame.l0
             a0 := t0
             addr_stack @t0, frame.l1
@@ -672,10 +825,12 @@ test_mip_layout:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:142
             t0 = 109
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:145
             t0 = 0
             r0 := t0
         .ret:
@@ -683,15 +838,26 @@ test_mip_layout:
         ret
     end
 
+// @hydro-local test_bc7_srgb_roundtrip ws *TestWorkspace tests/test_core.hydro 149 1 0 0 8 7
+// @hydro-local test_bc7_srgb_roundtrip opts tex.TexEncodeOpts tests/test_core.hydro 154 0 0 0 52 2
+// @hydro-local test_bc7_srgb_roundtrip tmp *u8 tests/test_core.hydro 155 1 1 0 8 6
+// @hydro-local test_bc7_srgb_roundtrip mips [3]tex.TexMipInput tests/test_core.hydro 177 0 0 56 72 2
+// @hydro-local test_bc7_srgb_roundtrip out_len usize tests/test_core.hydro 189 0 0 128 8 2
+// @hydro-local test_bc7_srgb_roundtrip req tex.TexEncodeReq tests/test_core.hydro 190 0 0 136 64 2
+// @hydro-local test_bc7_srgb_roundtrip out_len2 usize tests/test_core.hydro 205 0 0 200 8 2
+// @hydro-local test_bc7_srgb_roundtrip hdr tex.TexHeader tests/test_core.hydro 221 0 0 208 128 2
+// @hydro-local test_bc7_srgb_roundtrip desc tex.TexMipDesc tests/test_core.hydro 230 0 0 336 32 2
+// @loc tests/test_core.hydro:149
 align 4
 test_bc7_srgb_roundtrip:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, locals(l1: u8[56], l3: u8[72], l4: u64, l5: u8[64], l6: u64, l7: u8[128], l8: u8[32], e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, locals(l1: u8[56], l3: u8[72], l4: u64, l5: u8[64], l6: u64, l7: u8[128], l8: u8[32], e0: u64, e1: u64), outargs 48, align 16
             r_s0 := a0
+        // @loc tests/test_core.hydro:150
             t0 := r_s0
             movi @t1, 411488
             t0 += t1
@@ -703,6 +869,7 @@ test_bc7_srgb_roundtrip:
             a1 = 256
             a2 = 17
             invoke _fill_pattern
+        // @loc tests/test_core.hydro:151
             t0 := r_s0
             movi @t1, 415584
             t0 += t1
@@ -714,6 +881,7 @@ test_bc7_srgb_roundtrip:
             a1 = 64
             a2 = 34
             invoke _fill_pattern
+        // @loc tests/test_core.hydro:152
             t0 := r_s0
             movi @t1, 416608
             t0 += t1
@@ -725,71 +893,84 @@ test_bc7_srgb_roundtrip:
             a1 = 16
             a2 = 51
             invoke _fill_pattern
+        // @loc tests/test_core.hydro:154
+        // @loc tests/test_core.hydro:155
             addr_stack @t0, frame.l1
             a0 := t0
             a1 = 52
             invoke smem.zero
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:156
             addr_stack @t0, frame.l1
             mem64[stack + frame.e0] = t0
             t0 = 7
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:157
             addr_stack @t0, frame.l1
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:158
             addr_stack @t0, frame.l1
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:159
             addr_stack @t0, frame.l1
             t0 += 4
             mem64[stack + frame.e0] = t0
             t0 = 3
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:160
             addr_stack @t0, frame.l1
             t0 += 5
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:161
             addr_stack @t0, frame.l1
             t0 += 6
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:162
             addr_stack @t0, frame.l1
             t0 += 7
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:163
             addr_stack @t0, frame.l1
             t0 += 8
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:164
             addr_stack @t0, frame.l1
             t0 += 9
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:165
             addr_stack @t0, frame.l1
             t0 += 10
             mem64[stack + frame.e0] = t0
             t0 = 12
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:166
             addr_stack @t0, frame.l1
             t0 += 12
             mem64[stack + frame.e0] = t0
@@ -798,24 +979,28 @@ test_bc7_srgb_roundtrip:
             t0 |= t1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:167
             addr_stack @t0, frame.l1
             t0 += 16
             mem64[stack + frame.e0] = t0
             t0 = 16
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:168
             addr_stack @t0, frame.l1
             t0 += 20
             mem64[stack + frame.e0] = t0
             t0 = 16
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:169
             addr_stack @t0, frame.l1
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:170
             addr_stack @t0, frame.l1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -827,6 +1012,7 @@ test_bc7_srgb_roundtrip:
             movi @t0, 1056964608
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:171
             addr_stack @t0, frame.l1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -838,6 +1024,7 @@ test_bc7_srgb_roundtrip:
             movi @t0, 1048576000
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:172
             addr_stack @t0, frame.l1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -849,6 +1036,7 @@ test_bc7_srgb_roundtrip:
             movi @t0, 1040187392
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:173
             addr_stack @t0, frame.l1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -860,18 +1048,22 @@ test_bc7_srgb_roundtrip:
             movi @t0, 1065353216
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:174
             addr_stack @t0, frame.l1
             t0 += 44
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:175
             addr_stack @t0, frame.l1
             t0 += 48
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:177
+        // @loc tests/test_core.hydro:178
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -887,6 +1079,7 @@ test_bc7_srgb_roundtrip:
             invoke smem.zero
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:179
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -904,6 +1097,7 @@ test_bc7_srgb_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:180
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -916,6 +1110,7 @@ test_bc7_srgb_roundtrip:
             t0 = 256
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:181
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -928,6 +1123,7 @@ test_bc7_srgb_roundtrip:
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:182
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -945,6 +1141,7 @@ test_bc7_srgb_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:183
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -957,6 +1154,7 @@ test_bc7_srgb_roundtrip:
             t0 = 64
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:184
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -969,6 +1167,7 @@ test_bc7_srgb_roundtrip:
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:185
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -986,6 +1185,7 @@ test_bc7_srgb_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:186
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -998,6 +1198,7 @@ test_bc7_srgb_roundtrip:
             t0 = 16
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:187
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -1010,13 +1211,17 @@ test_bc7_srgb_roundtrip:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:189
             t0 = 0
             mem64[stack + frame.l4] = t0
+        // @loc tests/test_core.hydro:190
+        // @loc tests/test_core.hydro:191
             addr_stack @t0, frame.l5
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:192
             addr_stack @t0, frame.l5
             t0 += 8
             mem64[stack + frame.e0] = t0
@@ -1029,6 +1234,7 @@ test_bc7_srgb_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:193
             addr_stack @t0, frame.l5
             t0 += 16
             mem64[stack + frame.e0] = t0
@@ -1041,12 +1247,14 @@ test_bc7_srgb_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:194
             addr_stack @t0, frame.l5
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 32768
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:195
             addr_stack @t0, frame.l5
             t0 += 32
             mem64[stack + frame.e0] = t0
@@ -1057,6 +1265,7 @@ test_bc7_srgb_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:196
             addr_stack @t0, frame.l5
             t0 += 40
             mem64[stack + frame.e0] = t0
@@ -1068,29 +1277,35 @@ test_bc7_srgb_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:197
             addr_stack @t0, frame.l5
             t0 += 48
             mem64[stack + frame.e0] = t0
             movi @t0, 163840
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:198
             addr_stack @t0, frame.l5
             t0 += 56
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l4
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:200
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:201
             t0 = 201
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:205
             t0 = 0
             mem64[stack + frame.l6] = t0
+        // @loc tests/test_core.hydro:206
             addr_stack @t0, frame.l5
             t0 += 16
             mem64[stack + frame.e0] = t0
@@ -1103,21 +1318,25 @@ test_bc7_srgb_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:207
             addr_stack @t0, frame.l5
             t0 += 56
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l6
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:208
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:209
             t0 = 202
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:211
             t0 = mem64[stack + frame.l4]
             t1 = mem64[stack + frame.l6]
             if t0 ~= t1 then
@@ -1146,10 +1365,12 @@ test_bc7_srgb_roundtrip:
                 goto .L10
             end
             .L11:
+        // @loc tests/test_core.hydro:212
             t0 = 203
             r0 := t0
             goto .ret
             .L10:
+        // @loc tests/test_core.hydro:216
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1168,10 +1389,13 @@ test_bc7_srgb_roundtrip:
             invoke tex.validate
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:217
             t0 = 204
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:221
+        // @loc tests/test_core.hydro:222
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1186,10 +1410,12 @@ test_bc7_srgb_roundtrip:
             invoke tex.open_header
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:223
             t0 = 205
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:225
             addr_stack @t0, frame.l7
             t0 = mem64[t0 + 32]
             t1 = 4096
@@ -1207,10 +1433,13 @@ test_bc7_srgb_roundtrip:
                 goto .L12
             end
             .L13:
+        // @loc tests/test_core.hydro:226
             t0 = 206
             r0 := t0
             goto .ret
             .L12:
+        // @loc tests/test_core.hydro:230
+        // @loc tests/test_core.hydro:231
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1224,15 +1453,23 @@ test_bc7_srgb_roundtrip:
             a2 := t0
             a3 = 3
             addr_stack @t0, frame.l8
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke tex.get_mip_desc
             t0 := r0
             movi @t1, 18446744073709551612
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:232
             t0 = 207
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:236
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1246,14 +1483,22 @@ test_bc7_srgb_roundtrip:
             a2 := t0
             a3 = 2
             addr_stack @t0, frame.l8
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke tex.get_mip_desc
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:237
             t0 = 208
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:239
             addr_stack @t0, frame.l8
             t0 = mem8[t0 + 17]
             if t0 ~= 0 then
@@ -1265,10 +1510,12 @@ test_bc7_srgb_roundtrip:
                 goto .L14
             end
             .L15:
+        // @loc tests/test_core.hydro:240
             t0 = 209
             r0 := t0
             goto .ret
             .L14:
+        // @loc tests/test_core.hydro:242
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1288,7 +1535,14 @@ test_bc7_srgb_roundtrip:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 4096
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             t0 := r_s0
             movi @t1, 165712
             t0 += t1
@@ -1296,14 +1550,22 @@ test_bc7_srgb_roundtrip:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             t0 += t1
-            a5 := t0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:243
             t0 = 210
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:245
             t0 := r_s0
             movi @t1, 416864
             t0 += t1
@@ -1326,10 +1588,12 @@ test_bc7_srgb_roundtrip:
             if t0 ~= 0 then
                 goto .L16
             end
+        // @loc tests/test_core.hydro:246
             t0 = 211
             r0 := t0
             goto .ret
             .L16:
+        // @loc tests/test_core.hydro:250
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1343,14 +1607,22 @@ test_bc7_srgb_roundtrip:
             a2 := t0
             a3 = 1
             addr_stack @t0, frame.l8
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke tex.get_mip_desc
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:251
             t0 = 212
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:253
             addr_stack @t0, frame.l8
             t0 = mem8[t0 + 17]
             if t0 ~= 1 then
@@ -1362,10 +1634,12 @@ test_bc7_srgb_roundtrip:
                 goto .L17
             end
             .L18:
+        // @loc tests/test_core.hydro:254
             t0 = 213
             r0 := t0
             goto .ret
             .L17:
+        // @loc tests/test_core.hydro:256
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1385,7 +1659,14 @@ test_bc7_srgb_roundtrip:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 4096
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             t0 := r_s0
             movi @t1, 165712
             t0 += t1
@@ -1393,14 +1674,22 @@ test_bc7_srgb_roundtrip:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             t0 += t1
-            a5 := t0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:257
             t0 = 214
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:259
             t0 := r_s0
             movi @t1, 416864
             t0 += t1
@@ -1423,10 +1712,12 @@ test_bc7_srgb_roundtrip:
             if t0 ~= 0 then
                 goto .L19
             end
+        // @loc tests/test_core.hydro:260
             t0 = 215
             r0 := t0
             goto .ret
             .L19:
+        // @loc tests/test_core.hydro:264
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1440,14 +1731,22 @@ test_bc7_srgb_roundtrip:
             a2 := t0
             a3 = 0
             addr_stack @t0, frame.l8
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke tex.get_mip_desc
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:265
             t0 = 216
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:267
             addr_stack @t0, frame.l8
             t0 = mem8[t0 + 17]
             if t0 ~= 2 then
@@ -1459,10 +1758,12 @@ test_bc7_srgb_roundtrip:
                 goto .L20
             end
             .L21:
+        // @loc tests/test_core.hydro:268
             t0 = 217
             r0 := t0
             goto .ret
             .L20:
+        // @loc tests/test_core.hydro:270
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1482,7 +1783,14 @@ test_bc7_srgb_roundtrip:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 4096
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             t0 := r_s0
             movi @t1, 165712
             t0 += t1
@@ -1490,14 +1798,22 @@ test_bc7_srgb_roundtrip:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             t0 += t1
-            a5 := t0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:271
             t0 = 218
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:273
             t0 := r_s0
             movi @t1, 416864
             t0 += t1
@@ -1520,10 +1836,12 @@ test_bc7_srgb_roundtrip:
             if t0 ~= 0 then
                 goto .L22
             end
+        // @loc tests/test_core.hydro:274
             t0 = 219
             r0 := t0
             goto .ret
             .L22:
+        // @loc tests/test_core.hydro:277
             t0 = 0
             r0 := t0
         .ret:
@@ -1531,15 +1849,25 @@ test_bc7_srgb_roundtrip:
         ret
     end
 
+// @hydro-local test_bc5_normal_roundtrip ws *TestWorkspace tests/test_core.hydro 281 1 0 0 8 7
+// @hydro-local test_bc5_normal_roundtrip opts tex.TexEncodeOpts tests/test_core.hydro 284 0 0 0 52 2
+// @hydro-local test_bc5_normal_roundtrip tmp *u8 tests/test_core.hydro 285 1 1 0 8 6
+// @hydro-local test_bc5_normal_roundtrip mips [1]tex.TexMipInput tests/test_core.hydro 301 0 0 56 24 2
+// @hydro-local test_bc5_normal_roundtrip out_len usize tests/test_core.hydro 307 0 0 80 8 2
+// @hydro-local test_bc5_normal_roundtrip req tex.TexEncodeReq tests/test_core.hydro 308 0 0 88 64 2
+// @hydro-local test_bc5_normal_roundtrip hdr tex.TexHeader tests/test_core.hydro 325 0 0 152 128 2
+// @hydro-local test_bc5_normal_roundtrip desc tex.TexMipDesc tests/test_core.hydro 333 0 0 280 32 2
+// @loc tests/test_core.hydro:281
 align 4
 test_bc5_normal_roundtrip:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, locals(l1: u8[56], l3: u8[24], l4: u64, l5: u8[64], l6: u8[128], l7: u8[32], e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, locals(l1: u8[56], l3: u8[24], l4: u64, l5: u8[64], l6: u8[128], l7: u8[32], e0: u64, e1: u64), outargs 48, align 16
             r_s0 := a0
+        // @loc tests/test_core.hydro:282
             t0 := r_s0
             movi @t1, 411488
             t0 += t1
@@ -1551,47 +1879,56 @@ test_bc5_normal_roundtrip:
             a1 = 256
             a2 = 68
             invoke _fill_pattern
+        // @loc tests/test_core.hydro:284
+        // @loc tests/test_core.hydro:285
             addr_stack @t0, frame.l1
             a0 := t0
             a1 = 52
             invoke smem.zero
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:286
             addr_stack @t0, frame.l1
             mem64[stack + frame.e0] = t0
             t0 = 5
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:287
             addr_stack @t0, frame.l1
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:288
             addr_stack @t0, frame.l1
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:289
             addr_stack @t0, frame.l1
             t0 += 4
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:290
             addr_stack @t0, frame.l1
             t0 += 5
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:291
             addr_stack @t0, frame.l1
             t0 += 10
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:292
             addr_stack @t0, frame.l1
             t0 += 12
             mem64[stack + frame.e0] = t0
@@ -1600,24 +1937,28 @@ test_bc5_normal_roundtrip:
             t0 |= t1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:293
             addr_stack @t0, frame.l1
             t0 += 16
             mem64[stack + frame.e0] = t0
             t0 = 16
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:294
             addr_stack @t0, frame.l1
             t0 += 20
             mem64[stack + frame.e0] = t0
             t0 = 16
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:295
             addr_stack @t0, frame.l1
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:296
             addr_stack @t0, frame.l1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -1629,6 +1970,7 @@ test_bc5_normal_roundtrip:
             movi @t0, 1056964608
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:297
             addr_stack @t0, frame.l1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -1640,6 +1982,7 @@ test_bc5_normal_roundtrip:
             movi @t0, 1056964608
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:298
             addr_stack @t0, frame.l1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -1651,6 +1994,7 @@ test_bc5_normal_roundtrip:
             movi @t0, 1065353216
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:299
             addr_stack @t0, frame.l1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -1662,6 +2006,8 @@ test_bc5_normal_roundtrip:
             movi @t0, 1065353216
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:301
+        // @loc tests/test_core.hydro:302
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -1674,6 +2020,7 @@ test_bc5_normal_roundtrip:
             invoke smem.zero
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:303
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -1691,6 +2038,7 @@ test_bc5_normal_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:304
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -1703,6 +2051,7 @@ test_bc5_normal_roundtrip:
             t0 = 256
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:305
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -1715,13 +2064,17 @@ test_bc5_normal_roundtrip:
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:307
             t0 = 0
             mem64[stack + frame.l4] = t0
+        // @loc tests/test_core.hydro:308
+        // @loc tests/test_core.hydro:309
             addr_stack @t0, frame.l5
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:310
             addr_stack @t0, frame.l5
             t0 += 8
             mem64[stack + frame.e0] = t0
@@ -1734,6 +2087,7 @@ test_bc5_normal_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:311
             addr_stack @t0, frame.l5
             t0 += 16
             mem64[stack + frame.e0] = t0
@@ -1746,12 +2100,14 @@ test_bc5_normal_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:312
             addr_stack @t0, frame.l5
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 32768
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:313
             addr_stack @t0, frame.l5
             t0 += 32
             mem64[stack + frame.e0] = t0
@@ -1762,6 +2118,7 @@ test_bc5_normal_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:314
             addr_stack @t0, frame.l5
             t0 += 40
             mem64[stack + frame.e0] = t0
@@ -1773,27 +2130,32 @@ test_bc5_normal_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:315
             addr_stack @t0, frame.l5
             t0 += 48
             mem64[stack + frame.e0] = t0
             movi @t0, 163840
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:316
             addr_stack @t0, frame.l5
             t0 += 56
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l4
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:318
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:319
             t0 = 301
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:321
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1812,10 +2174,13 @@ test_bc5_normal_roundtrip:
             invoke tex.validate
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:322
             t0 = 302
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:325
+        // @loc tests/test_core.hydro:326
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1830,10 +2195,12 @@ test_bc5_normal_roundtrip:
             invoke tex.open_header
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:327
             t0 = 303
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:329
             addr_stack @t0, frame.l6
             t0 = mem8[t0 + 124]
             if t0 ~= 14 then
@@ -1851,10 +2218,13 @@ test_bc5_normal_roundtrip:
                 goto .L23
             end
             .L24:
+        // @loc tests/test_core.hydro:330
             t0 = 304
             r0 := t0
             goto .ret
             .L23:
+        // @loc tests/test_core.hydro:333
+        // @loc tests/test_core.hydro:334
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1868,14 +2238,22 @@ test_bc5_normal_roundtrip:
             a2 := t0
             a3 = 0
             addr_stack @t0, frame.l7
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke tex.get_mip_desc
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:335
             t0 = 305
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:337
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -1895,15 +2273,31 @@ test_bc5_normal_roundtrip:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 4096
-            a5 = 0
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:338
             t0 = 306
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:340
             t0 := r_s0
             movi @t1, 416864
             t0 += t1
@@ -1926,10 +2320,12 @@ test_bc5_normal_roundtrip:
             if t0 ~= 0 then
                 goto .L25
             end
+        // @loc tests/test_core.hydro:341
             t0 = 307
             r0 := t0
             goto .ret
             .L25:
+        // @loc tests/test_core.hydro:343
             t0 = 0
             r0 := t0
         .ret:
@@ -1937,15 +2333,25 @@ test_bc5_normal_roundtrip:
         ret
     end
 
+// @hydro-local test_cubemap_roundtrip ws *TestWorkspace tests/test_core.hydro 347 1 0 0 8 7
+// @hydro-local test_cubemap_roundtrip opts tex.TexEncodeOpts tests/test_core.hydro 352 0 0 0 52 2
+// @hydro-local test_cubemap_roundtrip tmp *u8 tests/test_core.hydro 353 1 1 0 8 6
+// @hydro-local test_cubemap_roundtrip mips [2]tex.TexMipInput tests/test_core.hydro 368 0 0 56 48 2
+// @hydro-local test_cubemap_roundtrip out_len usize tests/test_core.hydro 377 0 0 104 8 2
+// @hydro-local test_cubemap_roundtrip req tex.TexEncodeReq tests/test_core.hydro 378 0 0 112 64 2
+// @hydro-local test_cubemap_roundtrip hdr tex.TexHeader tests/test_core.hydro 395 0 0 176 128 2
+// @hydro-local test_cubemap_roundtrip desc tex.TexMipDesc tests/test_core.hydro 400 0 0 304 32 2
+// @loc tests/test_core.hydro:347
 align 4
 test_cubemap_roundtrip:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, locals(l1: u8[56], l3: u8[48], l4: u64, l5: u8[64], l6: u8[128], l7: u8[32], e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, locals(l1: u8[56], l3: u8[48], l4: u64, l5: u8[64], l6: u8[128], l7: u8[32], e0: u64, e1: u64), outargs 48, align 16
             r_s0 := a0
+        // @loc tests/test_core.hydro:349
             t0 := r_s0
             movi @t1, 411488
             t0 += t1
@@ -1957,6 +2363,7 @@ test_cubemap_roundtrip:
             a1 = 192
             a2 = 85
             invoke _fill_pattern
+        // @loc tests/test_core.hydro:350
             t0 := r_s0
             movi @t1, 415584
             t0 += t1
@@ -1968,89 +2375,106 @@ test_cubemap_roundtrip:
             a1 = 48
             a2 = 102
             invoke _fill_pattern
+        // @loc tests/test_core.hydro:352
+        // @loc tests/test_core.hydro:353
             addr_stack @t0, frame.l1
             a0 := t0
             a1 = 52
             invoke smem.zero
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:354
             addr_stack @t0, frame.l1
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:355
             addr_stack @t0, frame.l1
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 3
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:356
             addr_stack @t0, frame.l1
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:357
             addr_stack @t0, frame.l1
             t0 += 4
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:358
             addr_stack @t0, frame.l1
             t0 += 5
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:359
             addr_stack @t0, frame.l1
             t0 += 6
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:360
             addr_stack @t0, frame.l1
             t0 += 7
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:361
             addr_stack @t0, frame.l1
             t0 += 8
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:362
             addr_stack @t0, frame.l1
             t0 += 9
             mem64[stack + frame.e0] = t0
             t0 = 4
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:363
             addr_stack @t0, frame.l1
             t0 += 10
             mem64[stack + frame.e0] = t0
             t0 = 12
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:364
             addr_stack @t0, frame.l1
             t0 += 16
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:365
             addr_stack @t0, frame.l1
             t0 += 20
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:366
             addr_stack @t0, frame.l1
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 6
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:368
+        // @loc tests/test_core.hydro:369
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2065,6 +2489,7 @@ test_cubemap_roundtrip:
             invoke smem.zero
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:370
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2082,6 +2507,7 @@ test_cubemap_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:371
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2094,6 +2520,7 @@ test_cubemap_roundtrip:
             t0 = 192
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:372
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2106,6 +2533,7 @@ test_cubemap_roundtrip:
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:373
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -2123,6 +2551,7 @@ test_cubemap_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:374
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -2135,6 +2564,7 @@ test_cubemap_roundtrip:
             t0 = 48
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:375
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -2147,13 +2577,17 @@ test_cubemap_roundtrip:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:377
             t0 = 0
             mem64[stack + frame.l4] = t0
+        // @loc tests/test_core.hydro:378
+        // @loc tests/test_core.hydro:379
             addr_stack @t0, frame.l5
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:380
             addr_stack @t0, frame.l5
             t0 += 8
             mem64[stack + frame.e0] = t0
@@ -2166,6 +2600,7 @@ test_cubemap_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:381
             addr_stack @t0, frame.l5
             t0 += 16
             mem64[stack + frame.e0] = t0
@@ -2178,12 +2613,14 @@ test_cubemap_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:382
             addr_stack @t0, frame.l5
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 32768
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:383
             addr_stack @t0, frame.l5
             t0 += 32
             mem64[stack + frame.e0] = t0
@@ -2194,6 +2631,7 @@ test_cubemap_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:384
             addr_stack @t0, frame.l5
             t0 += 40
             mem64[stack + frame.e0] = t0
@@ -2205,27 +2643,32 @@ test_cubemap_roundtrip:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:385
             addr_stack @t0, frame.l5
             t0 += 48
             mem64[stack + frame.e0] = t0
             movi @t0, 163840
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:386
             addr_stack @t0, frame.l5
             t0 += 56
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l4
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:388
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:389
             t0 = 401
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:391
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -2244,10 +2687,13 @@ test_cubemap_roundtrip:
             invoke tex.validate
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:392
             t0 = 402
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:395
+        // @loc tests/test_core.hydro:396
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -2262,10 +2708,13 @@ test_cubemap_roundtrip:
             invoke tex.open_header
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:397
             t0 = 403
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:400
+        // @loc tests/test_core.hydro:401
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -2279,14 +2728,22 @@ test_cubemap_roundtrip:
             a2 := t0
             a3 = 0
             addr_stack @t0, frame.l7
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke tex.get_mip_desc
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:402
             t0 = 404
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:404
             addr_stack @t0, frame.l7
             t0 = mem32[t0 + 24]
             if t0 ~= 32 then
@@ -2298,10 +2755,12 @@ test_cubemap_roundtrip:
                 goto .L26
             end
             .L27:
+        // @loc tests/test_core.hydro:405
             t0 = 405
             r0 := t0
             goto .ret
             .L26:
+        // @loc tests/test_core.hydro:407
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -2321,15 +2780,31 @@ test_cubemap_roundtrip:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 4096
-            a5 = 0
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:408
             t0 = 406
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:410
             t0 := r_s0
             movi @t1, 416864
             t0 += t1
@@ -2352,10 +2827,12 @@ test_cubemap_roundtrip:
             if t0 ~= 0 then
                 goto .L28
             end
+        // @loc tests/test_core.hydro:411
             t0 = 407
             r0 := t0
             goto .ret
             .L28:
+        // @loc tests/test_core.hydro:414
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -2369,14 +2846,22 @@ test_cubemap_roundtrip:
             a2 := t0
             a3 = 1
             addr_stack @t0, frame.l7
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke tex.get_mip_desc
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:415
             t0 = 408
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:417
             addr_stack @t0, frame.l7
             t0 = mem32[t0 + 24]
             if t0 ~= 8 then
@@ -2388,10 +2873,12 @@ test_cubemap_roundtrip:
                 goto .L29
             end
             .L30:
+        // @loc tests/test_core.hydro:418
             t0 = 409
             r0 := t0
             goto .ret
             .L29:
+        // @loc tests/test_core.hydro:420
             t0 := r_s0
             movi @t1, 313168
             t0 += t1
@@ -2411,15 +2898,31 @@ test_cubemap_roundtrip:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 4096
-            a5 = 0
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:421
             t0 = 410
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:423
             t0 := r_s0
             movi @t1, 416864
             t0 += t1
@@ -2442,10 +2945,12 @@ test_cubemap_roundtrip:
             if t0 ~= 0 then
                 goto .L31
             end
+        // @loc tests/test_core.hydro:424
             t0 = 411
             r0 := t0
             goto .ret
             .L31:
+        // @loc tests/test_core.hydro:427
             t0 = 0
             r0 := t0
         .ret:
@@ -2453,15 +2958,26 @@ test_cubemap_roundtrip:
         ret
     end
 
+// @hydro-local test_3d_and_unaligned ws *TestWorkspace tests/test_core.hydro 431 1 0 0 8 7
+// @hydro-local test_3d_and_unaligned opts tex.TexEncodeOpts tests/test_core.hydro 437 0 0 0 52 2
+// @hydro-local test_3d_and_unaligned tmp *u8 tests/test_core.hydro 438 1 2 0 8 6
+// @hydro-local test_3d_and_unaligned mips [3]tex.TexMipInput tests/test_core.hydro 450 0 0 56 72 2
+// @hydro-local test_3d_and_unaligned out_len usize tests/test_core.hydro 462 0 0 128 8 2
+// @hydro-local test_3d_and_unaligned req tex.TexEncodeReq tests/test_core.hydro 463 0 0 136 64 2
+// @hydro-local test_3d_and_unaligned unaligned *u8 tests/test_core.hydro 478 1 1 0 8 6
+// @hydro-local test_3d_and_unaligned hdr tex.TexHeader tests/test_core.hydro 485 0 0 200 128 2
+// @hydro-local test_3d_and_unaligned desc tex.TexMipDesc tests/test_core.hydro 490 0 0 328 32 2
+// @loc tests/test_core.hydro:431
 align 4
 test_3d_and_unaligned:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l1: u8[56], l3: u8[72], l4: u64, l5: u8[64], l7: u8[128], l8: u8[32], e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l1: u8[56], l3: u8[72], l4: u64, l5: u8[64], l7: u8[128], l8: u8[32], e0: u64, e1: u64), outargs 48, align 16
             r_s0 := a0
+        // @loc tests/test_core.hydro:433
             t0 := r_s0
             movi @t1, 411488
             t0 += t1
@@ -2473,6 +2989,7 @@ test_3d_and_unaligned:
             a1 = 1024
             a2 = 119
             invoke _fill_pattern
+        // @loc tests/test_core.hydro:434
             t0 := r_s0
             movi @t1, 415584
             t0 += t1
@@ -2484,6 +3001,7 @@ test_3d_and_unaligned:
             a1 = 128
             a2 = 136
             invoke _fill_pattern
+        // @loc tests/test_core.hydro:435
             t0 := r_s0
             movi @t1, 416608
             t0 += t1
@@ -2495,71 +3013,85 @@ test_3d_and_unaligned:
             a1 = 16
             a2 = 153
             invoke _fill_pattern
+        // @loc tests/test_core.hydro:437
+        // @loc tests/test_core.hydro:438
             addr_stack @t0, frame.l1
             a0 := t0
             a1 = 52
             invoke smem.zero
             t0 := r0
             r_s2 := t0
+        // @loc tests/test_core.hydro:439
             addr_stack @t0, frame.l1
             mem64[stack + frame.e0] = t0
             t0 = 9
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:440
             addr_stack @t0, frame.l1
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 4
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:441
             addr_stack @t0, frame.l1
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:442
             addr_stack @t0, frame.l1
             t0 += 4
             mem64[stack + frame.e0] = t0
             t0 = 3
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:443
             addr_stack @t0, frame.l1
             t0 += 5
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:444
             addr_stack @t0, frame.l1
             t0 += 10
             mem64[stack + frame.e0] = t0
             t0 = 12
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:445
             addr_stack @t0, frame.l1
             t0 += 9
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:446
             addr_stack @t0, frame.l1
             t0 += 16
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:447
             addr_stack @t0, frame.l1
             t0 += 20
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:448
             addr_stack @t0, frame.l1
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 4
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:450
+        // @loc tests/test_core.hydro:451
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2575,6 +3107,7 @@ test_3d_and_unaligned:
             invoke smem.zero
             t0 := r0
             r_s2 := t0
+        // @loc tests/test_core.hydro:452
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2592,6 +3125,7 @@ test_3d_and_unaligned:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:453
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2604,6 +3138,7 @@ test_3d_and_unaligned:
             t0 = 1024
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:454
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -2616,6 +3151,7 @@ test_3d_and_unaligned:
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:455
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -2633,6 +3169,7 @@ test_3d_and_unaligned:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:456
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -2645,6 +3182,7 @@ test_3d_and_unaligned:
             t0 = 128
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:457
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -2657,6 +3195,7 @@ test_3d_and_unaligned:
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:458
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -2674,6 +3213,7 @@ test_3d_and_unaligned:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:459
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -2686,6 +3226,7 @@ test_3d_and_unaligned:
             t0 = 16
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:460
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 2
@@ -2698,13 +3239,17 @@ test_3d_and_unaligned:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:462
             t0 = 0
             mem64[stack + frame.l4] = t0
+        // @loc tests/test_core.hydro:463
+        // @loc tests/test_core.hydro:464
             addr_stack @t0, frame.l5
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:465
             addr_stack @t0, frame.l5
             t0 += 8
             mem64[stack + frame.e0] = t0
@@ -2717,6 +3262,7 @@ test_3d_and_unaligned:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:466
             addr_stack @t0, frame.l5
             t0 += 16
             mem64[stack + frame.e0] = t0
@@ -2729,12 +3275,14 @@ test_3d_and_unaligned:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:467
             addr_stack @t0, frame.l5
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 32768
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:468
             addr_stack @t0, frame.l5
             t0 += 32
             mem64[stack + frame.e0] = t0
@@ -2745,6 +3293,7 @@ test_3d_and_unaligned:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:469
             addr_stack @t0, frame.l5
             t0 += 40
             mem64[stack + frame.e0] = t0
@@ -2756,27 +3305,32 @@ test_3d_and_unaligned:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:470
             addr_stack @t0, frame.l5
             t0 += 48
             mem64[stack + frame.e0] = t0
             movi @t0, 163840
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:471
             addr_stack @t0, frame.l5
             t0 += 56
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l4
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:473
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:474
             t0 = 501
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:478
             t0 := r_s0
             movi @t1, 378704
             t0 += t1
@@ -2788,6 +3342,7 @@ test_3d_and_unaligned:
             t0 = mem64[stack + frame.e0]
             t0 += 3
             r_s1 := t0
+        // @loc tests/test_core.hydro:479
             a0 := r_s1
             t0 := r_s0
             movi @t1, 313168
@@ -2801,6 +3356,7 @@ test_3d_and_unaligned:
             invoke smem.copy
             t0 := r0
             r_s2 := t0
+        // @loc tests/test_core.hydro:481
             t0 := r_s1
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -2813,10 +3369,13 @@ test_3d_and_unaligned:
             invoke tex.validate
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:482
             t0 = 502
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:485
+        // @loc tests/test_core.hydro:486
             t0 := r_s1
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -2825,10 +3384,13 @@ test_3d_and_unaligned:
             invoke tex.open_header
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:487
             t0 = 503
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:490
+        // @loc tests/test_core.hydro:491
             t0 := r_s1
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -2836,21 +3398,31 @@ test_3d_and_unaligned:
             a2 := t0
             a3 = 0
             addr_stack @t0, frame.l8
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke tex.get_mip_desc
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:492
             t0 = 504
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:494
             addr_stack @t0, frame.l8
             t0 = mem32[t0 + 12]
             if t0 ~= 1024 then
+        // @loc tests/test_core.hydro:495
             t0 = 505
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:497
             t0 := r_s1
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -2864,7 +3436,14 @@ test_3d_and_unaligned:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 4096
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             t0 := r_s0
             movi @t1, 165712
             t0 += t1
@@ -2872,14 +3451,22 @@ test_3d_and_unaligned:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             t0 += t1
-            a5 := t0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:498
             t0 = 506
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:500
             t0 := r_s0
             movi @t1, 416864
             t0 += t1
@@ -2902,10 +3489,12 @@ test_3d_and_unaligned:
             if t0 ~= 0 then
                 goto .L32
             end
+        // @loc tests/test_core.hydro:501
             t0 = 507
             r0 := t0
             goto .ret
             .L32:
+        // @loc tests/test_core.hydro:504
             t0 := r_s1
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -2913,21 +3502,31 @@ test_3d_and_unaligned:
             a2 := t0
             a3 = 1
             addr_stack @t0, frame.l8
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke tex.get_mip_desc
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:505
             t0 = 508
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:507
             addr_stack @t0, frame.l8
             t0 = mem32[t0 + 12]
             if t0 ~= 128 then
+        // @loc tests/test_core.hydro:508
             t0 = 509
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:510
             t0 := r_s1
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -2941,7 +3540,14 @@ test_3d_and_unaligned:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 4096
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             t0 := r_s0
             movi @t1, 165712
             t0 += t1
@@ -2949,14 +3555,22 @@ test_3d_and_unaligned:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             t0 += t1
-            a5 := t0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:511
             t0 = 510
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:513
             t0 := r_s0
             movi @t1, 416864
             t0 += t1
@@ -2979,10 +3593,12 @@ test_3d_and_unaligned:
             if t0 ~= 0 then
                 goto .L33
             end
+        // @loc tests/test_core.hydro:514
             t0 = 511
             r0 := t0
             goto .ret
             .L33:
+        // @loc tests/test_core.hydro:517
             t0 := r_s1
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -2990,21 +3606,31 @@ test_3d_and_unaligned:
             a2 := t0
             a3 = 2
             addr_stack @t0, frame.l8
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke tex.get_mip_desc
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:518
             t0 = 512
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:520
             addr_stack @t0, frame.l8
             t0 = mem32[t0 + 12]
             if t0 ~= 16 then
+        // @loc tests/test_core.hydro:521
             t0 = 513
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:523
             t0 := r_s1
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -3018,7 +3644,14 @@ test_3d_and_unaligned:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 4096
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             t0 := r_s0
             movi @t1, 165712
             t0 += t1
@@ -3026,14 +3659,22 @@ test_3d_and_unaligned:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             t0 += t1
-            a5 := t0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:524
             t0 = 514
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:526
             t0 := r_s0
             movi @t1, 416864
             t0 += t1
@@ -3056,10 +3697,12 @@ test_3d_and_unaligned:
             if t0 ~= 0 then
                 goto .L34
             end
+        // @loc tests/test_core.hydro:527
             t0 = 515
             r0 := t0
             goto .ret
             .L34:
+        // @loc tests/test_core.hydro:530
             t0 = 0
             r0 := t0
         .ret:
@@ -3067,15 +3710,35 @@ test_3d_and_unaligned:
         ret
     end
 
+// @hydro-local test_adversarial_matrix ws *TestWorkspace tests/test_core.hydro 534 1 2 0 8 7
+// @hydro-local test_adversarial_matrix opts tex.TexEncodeOpts tests/test_core.hydro 539 0 0 0 52 2
+// @hydro-local test_adversarial_matrix tmp *u8 tests/test_core.hydro 540 1 1 0 8 6
+// @hydro-local test_adversarial_matrix mips [2]tex.TexMipInput tests/test_core.hydro 552 0 0 56 48 2
+// @hydro-local test_adversarial_matrix out_len usize tests/test_core.hydro 561 0 0 104 8 2
+// @hydro-local test_adversarial_matrix req tex.TexEncodeReq tests/test_core.hydro 562 0 0 112 64 2
+// @hydro-local test_adversarial_matrix hdr tex.TexHeader tests/test_core.hydro 645 0 0 176 128 2
+// @hydro-local test_adversarial_matrix mut *u8 tests/test_core.hydro 646 1 0 0 8 6
+// @hydro-local test_adversarial_matrix res_p *u8 tests/test_core.hydro 712 0 0 304 8 2
+// @hydro-local test_adversarial_matrix d0 tex.TexMipDesc tests/test_core.hydro 722 0 0 312 32 2
+// @hydro-local test_adversarial_matrix d1 tex.TexMipDesc tests/test_core.hydro 723 0 0 344 32 2
+// @hydro-local test_adversarial_matrix t0_p *u8 tests/test_core.hydro 724 1 3 0 8 6
+// @hydro-local test_adversarial_matrix t1_p *u8 tests/test_core.hydro 725 1 4 0 8 6
+// @hydro-local test_adversarial_matrix crc_p *u8 tests/test_core.hydro 749 0 0 376 8 2
+// @hydro-local test_adversarial_matrix b3_p *u8 tests/test_core.hydro 757 0 0 384 8 2
+// @hydro-local test_adversarial_matrix p_pay *u8 tests/test_core.hydro 865 0 0 392 8 2
+// @hydro-local test_adversarial_matrix ov_q tex.TexMipQuery tests/test_core.hydro 878 0 0 400 16 2
+// @hydro-local test_adversarial_matrix ov_lay tex.TexMipLayout tests/test_core.hydro 885 0 0 416 24 2
+// @loc tests/test_core.hydro:534
 align 4
 test_adversarial_matrix:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u8[56], l3: u8[48], l4: u64, l5: u8[64], l6: u8[128], l8: u64, l9: u8[32], l10: u8[32], l13: u64, l14: u64, l15: u64, l16: u8[16], l17: u8[24], e0: u64, e1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u8[56], l3: u8[48], l4: u64, l5: u8[64], l6: u8[128], l8: u64, l9: u8[32], l10: u8[32], l13: u64, l14: u64, l15: u64, l16: u8[16], l17: u8[24], e0: u64, e1: u64), outargs 48, align 16
             r_s2 := a0
+        // @loc tests/test_core.hydro:536
             t0 := r_s2
             movi @t1, 411488
             t0 += t1
@@ -3087,6 +3750,7 @@ test_adversarial_matrix:
             a1 = 64
             a2 = 161
             invoke _fill_pattern
+        // @loc tests/test_core.hydro:537
             t0 := r_s2
             movi @t1, 415584
             t0 += t1
@@ -3098,71 +3762,85 @@ test_adversarial_matrix:
             a1 = 16
             a2 = 178
             invoke _fill_pattern
+        // @loc tests/test_core.hydro:539
+        // @loc tests/test_core.hydro:540
             addr_stack @t0, frame.l1
             a0 := t0
             a1 = 52
             invoke smem.zero
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:541
             addr_stack @t0, frame.l1
             mem64[stack + frame.e0] = t0
             t0 = 7
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:542
             addr_stack @t0, frame.l1
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:543
             addr_stack @t0, frame.l1
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:544
             addr_stack @t0, frame.l1
             t0 += 4
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:545
             addr_stack @t0, frame.l1
             t0 += 5
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:546
             addr_stack @t0, frame.l1
             t0 += 10
             mem64[stack + frame.e0] = t0
             t0 = 12
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:547
             addr_stack @t0, frame.l1
             t0 += 9
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:548
             addr_stack @t0, frame.l1
             t0 += 16
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:549
             addr_stack @t0, frame.l1
             t0 += 20
             mem64[stack + frame.e0] = t0
             t0 = 8
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:550
             addr_stack @t0, frame.l1
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:552
+        // @loc tests/test_core.hydro:553
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -3177,6 +3855,7 @@ test_adversarial_matrix:
             invoke smem.zero
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:554
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -3194,6 +3873,7 @@ test_adversarial_matrix:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:555
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -3206,6 +3886,7 @@ test_adversarial_matrix:
             t0 = 64
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:556
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 0
@@ -3218,6 +3899,7 @@ test_adversarial_matrix:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:557
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -3235,6 +3917,7 @@ test_adversarial_matrix:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:558
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -3247,6 +3930,7 @@ test_adversarial_matrix:
             t0 = 16
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:559
             addr_stack @t0, frame.l3
             mem64[stack + frame.e0] = t0
             t0 = 1
@@ -3259,13 +3943,17 @@ test_adversarial_matrix:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:561
             t0 = 0
             mem64[stack + frame.l4] = t0
+        // @loc tests/test_core.hydro:562
+        // @loc tests/test_core.hydro:563
             addr_stack @t0, frame.l5
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:564
             addr_stack @t0, frame.l5
             t0 += 8
             mem64[stack + frame.e0] = t0
@@ -3278,6 +3966,7 @@ test_adversarial_matrix:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:565
             addr_stack @t0, frame.l5
             t0 += 16
             mem64[stack + frame.e0] = t0
@@ -3290,12 +3979,14 @@ test_adversarial_matrix:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:566
             addr_stack @t0, frame.l5
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 32768
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:567
             addr_stack @t0, frame.l5
             t0 += 32
             mem64[stack + frame.e0] = t0
@@ -3306,175 +3997,208 @@ test_adversarial_matrix:
             t0 += t1
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:568
             addr_stack @t0, frame.l5
             t0 += 40
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:569
             addr_stack @t0, frame.l5
             t0 += 48
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:570
             addr_stack @t0, frame.l5
             t0 += 56
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l4
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:572
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:573
             t0 = 600
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:577
             addr_stack @t0, frame.l1
             mem64[stack + frame.e0] = t0
             t0 = 6
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:578
             addr_stack @t0, frame.l1
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:579
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:580
             t0 = 601
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:584
             addr_stack @t0, frame.l1
             mem64[stack + frame.e0] = t0
             t0 = 4
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:585
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:586
             t0 = 602
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:588
             addr_stack @t0, frame.l1
             mem64[stack + frame.e0] = t0
             t0 = 5
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:589
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:590
             t0 = 603
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:592
             addr_stack @t0, frame.l1
             mem64[stack + frame.e0] = t0
             t0 = 10
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:593
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:594
             t0 = 604
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:596
             addr_stack @t0, frame.l1
             mem64[stack + frame.e0] = t0
             t0 = 11
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:597
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:598
             t0 = 605
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:602
             addr_stack @t0, frame.l1
             mem64[stack + frame.e0] = t0
             t0 = 7
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:603
             addr_stack @t0, frame.l1
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 3
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:604
             addr_stack @t0, frame.l1
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 5
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:605
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:606
             t0 = 606
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:610
             addr_stack @t0, frame.l1
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:611
             addr_stack @t0, frame.l1
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:612
             addr_stack @t0, frame.l1
             t0 += 6
             mem64[stack + frame.e0] = t0
             t0 = 4
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:613
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:614
             t0 = 607
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:618
             addr_stack @t0, frame.l1
             t0 += 6
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:619
             addr_stack @t0, frame.l1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -3486,16 +4210,19 @@ test_adversarial_matrix:
             movi @t0, 2143289344
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:620
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:621
             t0 = 608
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:623
             addr_stack @t0, frame.l1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -3507,16 +4234,19 @@ test_adversarial_matrix:
             movi @t0, 2139095040
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:624
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:625
             t0 = 609
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:627
             addr_stack @t0, frame.l1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -3528,16 +4258,19 @@ test_adversarial_matrix:
             movi @t0, 4286578688
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:628
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:629
             t0 = 610
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:633
             addr_stack @t0, frame.l1
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -3549,37 +4282,45 @@ test_adversarial_matrix:
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:634
             addr_stack @t0, frame.l5
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 256
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:635
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             movi @t1, 18446744073709551613
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:636
             t0 = 611
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:638
             addr_stack @t0, frame.l5
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 32768
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:641
             addr_stack @t0, frame.l5
             a0 := t0
             invoke tex.encode
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:642
             t0 = 612
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:645
+        // @loc tests/test_core.hydro:646
             t0 := r_s2
             movi @t1, 345936
             t0 += t1
@@ -3588,6 +4329,7 @@ test_adversarial_matrix:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             r_s0 := t0
+        // @loc tests/test_core.hydro:649
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -3601,6 +4343,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:650
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -3609,18 +4352,21 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:651
             addr_stack @t0, frame.l6
             t0 += 6
             mem64[stack + frame.e0] = t0
             t0 = 6
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:652
             addr_stack @t0, frame.l6
             t0 += 25
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:653
             a0 := r_s0
             addr_stack @t0, frame.l6
             a1 := t0
@@ -3628,8 +4374,10 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:654
             a0 := r_s0
             invoke _recompute_hdr_crc
+        // @loc tests/test_core.hydro:655
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -3643,10 +4391,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:656
             t0 = 613
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:660
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -3660,6 +4410,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:661
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -3668,18 +4419,21 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:662
             addr_stack @t0, frame.l6
             t0 += 24
             mem64[stack + frame.e0] = t0
             t0 = 3
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:663
             addr_stack @t0, frame.l6
             t0 += 20
             mem64[stack + frame.e0] = t0
             t0 = 5
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:664
             a0 := r_s0
             addr_stack @t0, frame.l6
             a1 := t0
@@ -3687,8 +4441,10 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:665
             a0 := r_s0
             invoke _recompute_hdr_crc
+        // @loc tests/test_core.hydro:666
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -3698,10 +4454,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:667
             t0 = 614
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:671
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -3715,6 +4473,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:672
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -3723,12 +4482,14 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:673
             addr_stack @t0, frame.l6
             t0 += 28
             mem64[stack + frame.e0] = t0
             t0 = 4
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:674
             a0 := r_s0
             addr_stack @t0, frame.l6
             a1 := t0
@@ -3736,8 +4497,10 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:675
             a0 := r_s0
             invoke _recompute_hdr_crc
+        // @loc tests/test_core.hydro:676
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -3747,10 +4510,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:677
             t0 = 615
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:681
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -3764,6 +4529,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:682
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -3772,6 +4538,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:683
             addr_stack @t0, frame.l6
             t0 += 64
             mem64[stack + frame.e0] = t0
@@ -3783,6 +4550,7 @@ test_adversarial_matrix:
             movi @t0, 2143289345
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:684
             a0 := r_s0
             addr_stack @t0, frame.l6
             a1 := t0
@@ -3790,8 +4558,10 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:685
             a0 := r_s0
             invoke _recompute_hdr_crc
+        // @loc tests/test_core.hydro:686
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -3801,10 +4571,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:687
             t0 = 616
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:691
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -3818,6 +4590,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:692
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -3826,6 +4599,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:693
             addr_stack @t0, frame.l6
             t0 += 64
             mem64[stack + frame.e0] = t0
@@ -3837,6 +4611,7 @@ test_adversarial_matrix:
             movi @t0, 2139095040
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:694
             a0 := r_s0
             addr_stack @t0, frame.l6
             a1 := t0
@@ -3844,8 +4619,10 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:695
             a0 := r_s0
             invoke _recompute_hdr_crc
+        // @loc tests/test_core.hydro:696
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -3855,10 +4632,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:697
             t0 = 617
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:701
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -3872,6 +4651,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:702
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -3880,12 +4660,14 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:703
             addr_stack @t0, frame.l6
             t0 += 8
             mem64[stack + frame.e0] = t0
             t0 = 32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:704
             a0 := r_s0
             addr_stack @t0, frame.l6
             a1 := t0
@@ -3893,8 +4675,10 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:705
             a0 := r_s0
             invoke _recompute_hdr_crc
+        // @loc tests/test_core.hydro:706
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -3904,10 +4688,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:707
             t0 = 618
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:711
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -3921,16 +4707,20 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:712
             t0 := r_s0
             t0 += 126
             mem64[stack + frame.l8] = t0
+        // @loc tests/test_core.hydro:713
             t0 = mem64[stack + frame.l8]
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:714
             a0 := r_s0
             invoke _recompute_hdr_crc
+        // @loc tests/test_core.hydro:715
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -3940,10 +4730,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:716
             t0 = 619
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:720
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -3957,6 +4749,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:721
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -3965,6 +4758,9 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:722
+        // @loc tests/test_core.hydro:723
+        // @loc tests/test_core.hydro:724
             addr_stack @t0, frame.l6
             t0 = mem64[t0 + 32]
             mem64[stack + frame.e0] = t0
@@ -3975,6 +4771,7 @@ test_adversarial_matrix:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s3 := t0
+        // @loc tests/test_core.hydro:725
             addr_stack @t0, frame.l6
             t0 = mem64[t0 + 32]
             t0 += 32
@@ -3986,6 +4783,7 @@ test_adversarial_matrix:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s4 := t0
+        // @loc tests/test_core.hydro:726
             addr_stack @t0, frame.l9
             a0 := t0
             t0 := r_s3
@@ -3994,6 +4792,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:727
             addr_stack @t0, frame.l10
             a0 := t0
             t0 := r_s4
@@ -4002,6 +4801,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:728
             a0 := r_s3
             addr_stack @t0, frame.l10
             a1 := t0
@@ -4009,6 +4809,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:729
             a0 := r_s4
             addr_stack @t0, frame.l9
             a1 := t0
@@ -4016,6 +4817,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:730
             a0 := r_s0
             t0 := r_s2
             mem64[stack + frame.e0] = t0
@@ -4024,6 +4826,7 @@ test_adversarial_matrix:
             t0 += t1
             a1 := t0
             invoke _recompute_hashes
+        // @loc tests/test_core.hydro:731
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4037,10 +4840,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:732
             t0 = 620
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:736
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -4054,6 +4859,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:737
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -4062,6 +4868,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:738
             addr_stack @t0, frame.l6
             t0 = mem64[t0 + 32]
             mem64[stack + frame.e0] = t0
@@ -4072,6 +4879,7 @@ test_adversarial_matrix:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s3 := t0
+        // @loc tests/test_core.hydro:739
             addr_stack @t0, frame.l9
             a0 := t0
             t0 := r_s3
@@ -4080,6 +4888,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:740
             addr_stack @t0, frame.l9
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l9
@@ -4087,6 +4896,7 @@ test_adversarial_matrix:
             t0 += 4
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:741
             a0 := r_s3
             addr_stack @t0, frame.l9
             a1 := t0
@@ -4094,6 +4904,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:742
             a0 := r_s0
             t0 := r_s2
             mem64[stack + frame.e0] = t0
@@ -4102,6 +4913,7 @@ test_adversarial_matrix:
             t0 += t1
             a1 := t0
             invoke _recompute_hashes
+        // @loc tests/test_core.hydro:743
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4115,10 +4927,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:744
             t0 = 621
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:748
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -4132,9 +4946,11 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:749
             t0 := r_s0
             t0 += 120
             mem64[stack + frame.l13] = t0
+        // @loc tests/test_core.hydro:750
             t0 = mem64[stack + frame.l13]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l13]
@@ -4143,6 +4959,7 @@ test_adversarial_matrix:
             t0 ~= t1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:751
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4152,10 +4969,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551614
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:752
             t0 = 622
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:756
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -4169,9 +4988,11 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:757
             t0 := r_s0
             t0 += 88
             mem64[stack + frame.l14] = t0
+        // @loc tests/test_core.hydro:758
             t0 = mem64[stack + frame.l14]
             mem64[stack + frame.e0] = t0
             t0 = mem64[stack + frame.l14]
@@ -4180,8 +5001,10 @@ test_adversarial_matrix:
             t0 ~= t1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:759
             a0 := r_s0
             invoke _recompute_hdr_crc
+        // @loc tests/test_core.hydro:760
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4195,10 +5018,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551614
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:761
             t0 = 623
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:765
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -4212,6 +5037,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:766
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -4220,6 +5046,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:767
             addr_stack @t0, frame.l6
             t0 = mem64[t0 + 32]
             mem64[stack + frame.e0] = t0
@@ -4230,6 +5057,7 @@ test_adversarial_matrix:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s3 := t0
+        // @loc tests/test_core.hydro:768
             addr_stack @t0, frame.l9
             a0 := t0
             t0 := r_s3
@@ -4238,6 +5066,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:769
             addr_stack @t0, frame.l9
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -4247,6 +5076,7 @@ test_adversarial_matrix:
             t0 ~= t1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:770
             a0 := r_s3
             addr_stack @t0, frame.l9
             a1 := t0
@@ -4254,6 +5084,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:771
             a0 := r_s0
             t0 := r_s2
             mem64[stack + frame.e0] = t0
@@ -4262,6 +5093,7 @@ test_adversarial_matrix:
             t0 += t1
             a1 := t0
             invoke _recompute_hashes
+        // @loc tests/test_core.hydro:772
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4275,10 +5107,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551614
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:773
             t0 = 624
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:775
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4292,16 +5126,32 @@ test_adversarial_matrix:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 4096
-            a5 = 0
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             movi @t1, 18446744073709551614
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:776
             t0 = 625
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:780
             t0 := r_s2
             movi @t1, 313168
             t0 += t1
@@ -4317,10 +5167,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551614
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:781
             t0 = 626
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:783
             t0 := r_s2
             movi @t1, 313168
             t0 += t1
@@ -4342,10 +5194,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551614
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:784
             t0 = 627
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:788
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -4359,6 +5213,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:789
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -4367,6 +5222,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:790
             addr_stack @t0, frame.l6
             t0 = mem64[t0 + 32]
             mem64[stack + frame.e0] = t0
@@ -4377,6 +5233,7 @@ test_adversarial_matrix:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s3 := t0
+        // @loc tests/test_core.hydro:791
             addr_stack @t0, frame.l9
             a0 := t0
             t0 := r_s3
@@ -4385,12 +5242,14 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:792
             addr_stack @t0, frame.l9
             t0 += 8
             mem64[stack + frame.e0] = t0
             movi @t0, 4294967295
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:793
             a0 := r_s3
             addr_stack @t0, frame.l9
             a1 := t0
@@ -4398,6 +5257,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:794
             a0 := r_s0
             t0 := r_s2
             mem64[stack + frame.e0] = t0
@@ -4406,6 +5266,7 @@ test_adversarial_matrix:
             t0 += t1
             a1 := t0
             invoke _recompute_hashes
+        // @loc tests/test_core.hydro:795
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4419,10 +5280,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551614
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:796
             t0 = 628
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:800
             t0 := r_s2
             movi @t1, 313168
             t0 += t1
@@ -4437,10 +5300,12 @@ test_adversarial_matrix:
             invoke tex.open_header
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:801
             t0 = 629
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:803
             t0 := r_s2
             movi @t1, 313168
             t0 += t1
@@ -4454,14 +5319,22 @@ test_adversarial_matrix:
             a2 := t0
             a3 = 0
             addr_stack @t0, frame.l9
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke tex.get_mip_desc
             t0 := r0
             if t0 ~= 0 then
+        // @loc tests/test_core.hydro:804
             t0 = 630
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:806
             t0 := r_s2
             movi @t1, 313168
             t0 += t1
@@ -4481,22 +5354,39 @@ test_adversarial_matrix:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 63
-            a5 = 0
+            t0 = 63
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             movi @t1, 18446744073709551613
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:807
             t0 = 631
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:811
             addr_stack @t0, frame.l6
             t0 += 32
             mem64[stack + frame.e0] = t0
             movi @t0, 18446744073709551584
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:812
             t0 := r_s2
             movi @t1, 313168
             t0 += t1
@@ -4510,15 +5400,23 @@ test_adversarial_matrix:
             a2 := t0
             a3 = 0
             addr_stack @t0, frame.l9
-            a4 := t0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
             invoke tex.get_mip_desc
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:813
             t0 = 632
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:817
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -4532,6 +5430,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:818
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -4540,12 +5439,14 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:819
             addr_stack @t0, frame.l6
             t0 += 80
             mem64[stack + frame.e0] = t0
             movi @t0, 3212836864
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:820
             a0 := r_s0
             addr_stack @t0, frame.l6
             a1 := t0
@@ -4553,8 +5454,10 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:821
             a0 := r_s0
             invoke _recompute_hdr_crc
+        // @loc tests/test_core.hydro:822
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4564,16 +5467,19 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:823
             t0 = 633
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:825
             addr_stack @t0, frame.l6
             t0 += 80
             mem64[stack + frame.e0] = t0
             movi @t0, 2143289344
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:826
             a0 := r_s0
             addr_stack @t0, frame.l6
             a1 := t0
@@ -4581,8 +5487,10 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:827
             a0 := r_s0
             invoke _recompute_hdr_crc
+        // @loc tests/test_core.hydro:828
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4592,10 +5500,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:829
             t0 = 639
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:833
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -4609,6 +5519,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:834
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -4617,6 +5528,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:835
             addr_stack @t0, frame.l6
             t0 = mem64[t0 + 32]
             mem64[stack + frame.e0] = t0
@@ -4627,6 +5539,7 @@ test_adversarial_matrix:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s3 := t0
+        // @loc tests/test_core.hydro:836
             addr_stack @t0, frame.l9
             a0 := t0
             t0 := r_s3
@@ -4635,12 +5548,14 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:837
             addr_stack @t0, frame.l9
             t0 += 18
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:838
             a0 := r_s3
             addr_stack @t0, frame.l9
             a1 := t0
@@ -4648,6 +5563,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:839
             a0 := r_s0
             t0 := r_s2
             mem64[stack + frame.e0] = t0
@@ -4656,6 +5572,7 @@ test_adversarial_matrix:
             t0 += t1
             a1 := t0
             invoke _recompute_hashes
+        // @loc tests/test_core.hydro:840
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4669,10 +5586,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:841
             t0 = 634
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:845
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -4686,6 +5605,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:846
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -4694,6 +5614,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:847
             addr_stack @t0, frame.l6
             t0 = mem64[t0 + 32]
             mem64[stack + frame.e0] = t0
@@ -4704,6 +5625,7 @@ test_adversarial_matrix:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s3 := t0
+        // @loc tests/test_core.hydro:848
             addr_stack @t0, frame.l6
             t0 = mem64[t0 + 32]
             mem64[stack + frame.e0] = t0
@@ -4719,6 +5641,7 @@ test_adversarial_matrix:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s4 := t0
+        // @loc tests/test_core.hydro:849
             addr_stack @t0, frame.l9
             a0 := t0
             t0 := r_s3
@@ -4727,6 +5650,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:850
             addr_stack @t0, frame.l10
             a0 := t0
             t0 := r_s4
@@ -4735,12 +5659,14 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:851
             addr_stack @t0, frame.l10
             mem64[stack + frame.e0] = t0
             addr_stack @t0, frame.l9
             t0 = mem64[t0]
             t1 = mem64[stack + frame.e0]
             mem64[t1] = t0
+        // @loc tests/test_core.hydro:852
             a0 := r_s4
             addr_stack @t0, frame.l10
             a1 := t0
@@ -4748,6 +5674,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:853
             a0 := r_s0
             t0 := r_s2
             mem64[stack + frame.e0] = t0
@@ -4756,6 +5683,7 @@ test_adversarial_matrix:
             t0 += t1
             a1 := t0
             invoke _recompute_hashes
+        // @loc tests/test_core.hydro:854
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4769,10 +5697,12 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:855
             t0 = 635
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:859
             a0 := r_s0
             t0 := r_s2
             movi @t1, 313168
@@ -4786,6 +5716,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:860
             addr_stack @t0, frame.l6
             a0 := t0
             t0 := r_s0
@@ -4794,6 +5725,7 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:861
             addr_stack @t0, frame.l6
             t0 = mem64[t0 + 32]
             mem64[stack + frame.e0] = t0
@@ -4804,6 +5736,7 @@ test_adversarial_matrix:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             r_s3 := t0
+        // @loc tests/test_core.hydro:862
             addr_stack @t0, frame.l9
             a0 := t0
             t0 := r_s3
@@ -4812,18 +5745,21 @@ test_adversarial_matrix:
             invoke smem.copy
             t0 := r0
             r_s1 := t0
+        // @loc tests/test_core.hydro:863
             addr_stack @t0, frame.l9
             t0 += 17
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:864
             addr_stack @t0, frame.l9
             t0 += 8
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:865
             addr_stack @t0, frame.l9
             t0 = mem64[t0]
             mem64[stack + frame.e0] = t0
@@ -4834,17 +5770,20 @@ test_adversarial_matrix:
             t0 = mem64[stack + frame.e1]
             t0 += t1
             mem64[stack + frame.l15] = t0
+        // @loc tests/test_core.hydro:866
             t0 = mem64[stack + frame.l15]
             mem64[stack + frame.e0] = t0
             t0 = 255
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:867
             t0 = mem64[stack + frame.l15]
             t0 += 1
             mem64[stack + frame.e0] = t0
             t0 = 255
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:868
             addr_stack @t0, frame.l9
             t0 += 28
             mem64[stack + frame.e0] = t0
@@ -4856,6 +5795,7 @@ test_adversarial_matrix:
             t0:32 := t0:32
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:869
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4869,22 +5809,39 @@ test_adversarial_matrix:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 4096
-            a5 = 0
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             movi @t1, 18446744073709551614
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:870
             t0 = 636
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:872
             addr_stack @t0, frame.l9
             t0 += 17
             mem64[stack + frame.e0] = t0
             t0 = 2
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:873
             t0 := r_s0
             a0 := t0
             a1 = mem64[stack + frame.l4]
@@ -4898,51 +5855,75 @@ test_adversarial_matrix:
             t1 = mem64[stack + frame.e0]
             t0 += t1
             a3 := t0
-            a4 = 4096
-            a5 = 0
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
             invoke tex.decode_mip
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:874
             t0 = 637
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:878
+        // @loc tests/test_core.hydro:879
             addr_stack @t0, frame.l16
             mem64[stack + frame.e0] = t0
             t0 = 7
             t1 = mem64[stack + frame.e0]
             mem16[t1] = t0
+        // @loc tests/test_core.hydro:880
             addr_stack @t0, frame.l16
             t0 += 2
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:881
             addr_stack @t0, frame.l16
             t0 += 3
             mem64[stack + frame.e0] = t0
             t0 = 0
             t1 = mem64[stack + frame.e0]
             mem8[t1] = t0
+        // @loc tests/test_core.hydro:882
             addr_stack @t0, frame.l16
             t0 += 4
             mem64[stack + frame.e0] = t0
             movi @t0, 4294967295
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:883
             addr_stack @t0, frame.l16
             t0 += 8
             mem64[stack + frame.e0] = t0
             movi @t0, 4294967295
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:884
             addr_stack @t0, frame.l16
             t0 += 12
             mem64[stack + frame.e0] = t0
             t0 = 1
             t1 = mem64[stack + frame.e0]
             mem32[t1] = t0
+        // @loc tests/test_core.hydro:885
+        // @loc tests/test_core.hydro:886
             addr_stack @t0, frame.l16
             a0 := t0
             addr_stack @t0, frame.l17
@@ -4951,10 +5932,4453 @@ test_adversarial_matrix:
             t0 := r0
             movi @t1, 18446744073709551615
             if t0 ~= t1 then
+        // @loc tests/test_core.hydro:887
             t0 = 638
             r0 := t0
             goto .ret
             end
+        // @loc tests/test_core.hydro:890
+            t0 = 0
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+// @hydro-local _compute_mse_x100 a const*u8 tests/test_core.hydro 894 0 0 0 8 3
+// @hydro-local _compute_mse_x100 b const*u8 tests/test_core.hydro 894 0 0 8 8 3
+// @hydro-local _compute_mse_x100 w u32 tests/test_core.hydro 894 0 0 16 4 3
+// @hydro-local _compute_mse_x100 h u32 tests/test_core.hydro 894 0 0 24 4 3
+// @hydro-local _compute_mse_x100 nch u32 tests/test_core.hydro 894 0 0 32 4 3
+// @hydro-local _compute_mse_x100 px u64 tests/test_core.hydro 895 0 0 40 8 2
+// @hydro-local _compute_mse_x100 sum u64 tests/test_core.hydro 896 1 3 0 8 6
+// @hydro-local _compute_mse_x100 i u64 tests/test_core.hydro 897 0 0 48 8 2
+// @hydro-local _compute_mse_x100 base u64 tests/test_core.hydro 899 1 2 0 8 6
+// @hydro-local _compute_mse_x100 c u32 tests/test_core.hydro 900 1 0 0 4 6
+// @hydro-local _compute_mse_x100 va i64 tests/test_core.hydro 902 1 4 0 8 6
+// @hydro-local _compute_mse_x100 vb i64 tests/test_core.hydro 903 0 0 56 8 2
+// @hydro-local _compute_mse_x100 d i64 tests/test_core.hydro 904 1 1 0 8 6
+// @loc tests/test_core.hydro:894
+align 4
+_compute_mse_x100:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        if_abi win64_x64
+            mov @t0, [rsp + 40]
+        elseif_arch x86_64
+            mov @t0, r8
+        elseif_arch aarch64
+            mov @t0, x4
+        end
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l7: u64, l11: u64, e0: u64, e1: u64), align 16
+            t0:32 := t0:32
+            mem64[stack + frame.l4] = t0
+            mem64[stack + frame.l0] = a0
+            mem64[stack + frame.l1] = a1
+            t0 := a2
+            t0:32 := t0:32
+            mem64[stack + frame.l2] = t0
+            t0 := a3
+            t0:32 := t0:32
+            mem64[stack + frame.l3] = t0
+        // @loc tests/test_core.hydro:895
+            t0 = mem64[stack + frame.l2]
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l3]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 *= t1
+            mem64[stack + frame.l5] = t0
+        // @loc tests/test_core.hydro:896
+            r_s3 = 0
+        // @loc tests/test_core.hydro:897
+            t0 = 0
+            mem64[stack + frame.l7] = t0
+        // @loc tests/test_core.hydro:898
+            .L35:
+            t0 = mem64[stack + frame.l7]
+            t1 = mem64[stack + frame.l5]
+            if t0 >=u t1 then
+                goto .L36
+            end
+        // @loc tests/test_core.hydro:899
+            t0 = mem64[stack + frame.l7]
+            t0 <<= 2
+            r_s2 := t0
+        // @loc tests/test_core.hydro:900
+            r_s0 = 0
+        // @loc tests/test_core.hydro:901
+            .L37:
+            t0 = mem64[stack + frame.l4]
+            if r_s0 >=u t0 then
+                goto .L38
+            end
+        // @loc tests/test_core.hydro:902
+            t0 := r_s2
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l0]
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[stack + frame.e0]
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0 = mem8[t0]
+            r_s4 := t0
+        // @loc tests/test_core.hydro:903
+            t0 := r_s2
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l1]
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[stack + frame.e0]
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0 = mem8[t0]
+            mem64[stack + frame.l11] = t0
+        // @loc tests/test_core.hydro:904
+            t0 := r_s4
+            t1 = mem64[stack + frame.l11]
+            t0 -= t1
+            r_s1 := t0
+        // @loc tests/test_core.hydro:905
+            t0 := r_s3
+            mem64[stack + frame.e0] = t0
+            t0 := r_s1
+            t0 *= r_s1
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            r_s3 := t0
+        // @loc tests/test_core.hydro:906
+            t0 := r_s0
+            t0 += 1
+            t0:32 := t0:32
+            r_s0 := t0
+            goto .L37
+            .L38:
+        // @loc tests/test_core.hydro:908
+            t0 = mem64[stack + frame.l7]
+            t0 += 1
+            mem64[stack + frame.l7] = t0
+            goto .L35
+            .L36:
+        // @loc tests/test_core.hydro:910
+            t0 := r_s3
+            t1 = 100
+            t0 *= t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l5]
+            mem64[stack + frame.e1] = t0
+            t0 = mem64[stack + frame.l4]
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 *= t1
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            if t1 == 0 then
+                t0 = 0
+            else
+                if_arch x86
+                    mov rax, @t0
+                    xor edx, edx
+                    div @t1
+                    mov @t0, rax
+                elseif_arch aarch64
+                    udiv @t0, @t0, @t1
+                end
+            end
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+// @hydro-local test_semantic_mips ws *TestWorkspace tests/test_core.hydro 914 1 2 0 8 7
+// @hydro-local test_semantic_mips chk [16]u8 tests/test_core.hydro 916 0 0 0 16 2
+// @hydro-local test_semantic_mips out1 [4]u8 tests/test_core.hydro 923 0 0 16 4 2
+// @hydro-local test_semantic_mips odd3 [12]u8 tests/test_core.hydro 978 0 0 24 12 2
+// @hydro-local test_semantic_mips y u32 tests/test_core.hydro 991 1 1 0 4 6
+// @hydro-local test_semantic_mips x u32 tests/test_core.hydro 993 1 0 0 4 6
+// @hydro-local test_semantic_mips hval u32 tests/test_core.hydro 995 0 0 40 4 2
+// @hydro-local test_semantic_mips dx_c i64 tests/test_core.hydro 997 0 0 48 8 2
+// @hydro-local test_semantic_mips dy_c i64 tests/test_core.hydro 998 0 0 56 8 2
+// @hydro-local test_semantic_mips r2 i64 tests/test_core.hydro 999 0 0 64 8 2
+// @hydro-local test_semantic_mips av_i i64 tests/test_core.hydro 1000 0 0 72 8 2
+// @hydro-local test_semantic_mips av u8 tests/test_core.hydro 1001 1 3 0 1 6
+// @hydro-local test_semantic_mips off u64 tests/test_core.hydro 1009 1 4 0 8 6
+// @hydro-local test_semantic_mips cov0_num u64 tests/test_core.hydro 1019 0 0 80 8 2
+// @hydro-local test_semantic_mips cov0_den u64 tests/test_core.hydro 1020 0 0 88 8 2
+// @hydro-local test_semantic_mips cur_w u32 tests/test_core.hydro 1027 0 0 96 4 2
+// @hydro-local test_semantic_mips cur_h u32 tests/test_core.hydro 1028 0 0 104 4 2
+// @hydro-local test_semantic_mips lvl u32 tests/test_core.hydro 1029 0 0 112 4 2
+// @hydro-local test_semantic_mips next_w u32 tests/test_core.hydro 1031 0 0 120 4 2
+// @hydro-local test_semantic_mips next_h u32 tests/test_core.hydro 1032 0 0 128 4 2
+// @hydro-local test_semantic_mips src_p const*u8 tests/test_core.hydro 1033 0 0 136 8 2
+// @hydro-local test_semantic_mips dst_p *u8 tests/test_core.hydro 1034 0 0 144 8 2
+// @hydro-local test_semantic_mips c_num u64 tests/test_core.hydro 1045 0 0 152 8 2
+// @hydro-local test_semantic_mips c_den u64 tests/test_core.hydro 1046 0 0 160 8 2
+// @hydro-local test_semantic_mips lhs u64 tests/test_core.hydro 1048 0 0 168 8 2
+// @hydro-local test_semantic_mips rhs u64 tests/test_core.hydro 1049 0 0 176 8 2
+// @hydro-local test_semantic_mips diff u64 tests/test_core.hydro 1050 0 0 184 8 2
+// @loc tests/test_core.hydro:914
+align 4
+test_semantic_mips:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u8[16], l2: u64, l3: u8[16], l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, e0: u64, e1: u64), outargs 48, align 16
+            r_s2 := a0
+        // @loc tests/test_core.hydro:916
+        // @loc tests/test_core.hydro:918
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:919
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 4
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 5
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 6
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 7
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:920
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 8
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 9
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 10
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 11
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:921
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 12
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 13
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 14
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 15
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:923
+        // @loc tests/test_core.hydro:924
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 2
+            a2 = 2
+            addr_stack @t0, frame.l2
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a3 := t0
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 128
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex_mip.downsample_mip
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:925
+            t0 = 701
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:927
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            if t0 <u 187 then
+                goto .L40
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            if t0 >u 189 then
+                goto .L40
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 1]
+            mem64[stack + frame.e0] = t0
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            if t0 ~= t1 then
+                goto .L40
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 2]
+            mem64[stack + frame.e0] = t0
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            if t0 ~= t1 then
+                goto .L40
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 3]
+            if t0 == 255 then
+                goto .L39
+            end
+            .L40:
+        // @loc tests/test_core.hydro:928
+            t0 = 702
+            r0 := t0
+            goto .ret
+            .L39:
+        // @loc tests/test_core.hydro:932
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:933
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 4
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 5
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 6
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 7
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:934
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 8
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 9
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 10
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 11
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:935
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 12
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 13
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 14
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 15
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:936
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 2
+            a2 = 2
+            addr_stack @t0, frame.l2
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a3 := t0
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 128
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex_mip.downsample_mip
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:937
+            t0 = 703
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:939
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            if t0 ~= 255 then
+                goto .L42
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 1]
+            if t0 ~= 255 then
+                goto .L42
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 2]
+            if t0 ~= 255 then
+                goto .L42
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 3]
+            if t0 <u 63 then
+                goto .L42
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 3]
+            if t0 <=u 65 then
+                goto .L41
+            end
+            .L42:
+        // @loc tests/test_core.hydro:940
+            t0 = 704
+            r0 := t0
+            goto .ret
+            .L41:
+        // @loc tests/test_core.hydro:944
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:945
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 4
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 5
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 6
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 7
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:946
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 8
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 9
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 10
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 11
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:947
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 12
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 13
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 14
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 15
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:948
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 2
+            a2 = 2
+            addr_stack @t0, frame.l2
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a3 := t0
+            t0 = 1
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 128
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex_mip.downsample_mip
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:949
+            t0 = 705
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:951
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            if t0 <u 127 then
+                goto .L44
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            if t0 >u 128 then
+                goto .L44
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 3]
+            if t0 == 255 then
+                goto .L43
+            end
+            .L44:
+        // @loc tests/test_core.hydro:952
+            t0 = 706
+            r0 := t0
+            goto .ret
+            .L43:
+        // @loc tests/test_core.hydro:957
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 64
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 128
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 238
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:958
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 4
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 191
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 5
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 128
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 6
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 238
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 7
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:959
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 8
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 191
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 9
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 128
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 10
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 238
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 11
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:960
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 12
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 64
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 13
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 128
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 14
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 238
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 15
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:961
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 2
+            a2 = 2
+            addr_stack @t0, frame.l2
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a3 := t0
+            t0 = 2
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 128
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex_mip.downsample_mip
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:962
+            t0 = 707
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:964
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            if t0 <u 127 then
+                goto .L46
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            if t0 >u 128 then
+                goto .L46
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 1]
+            if t0 <u 127 then
+                goto .L46
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 1]
+            if t0 >u 128 then
+                goto .L46
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 2]
+            if t0 == 255 then
+                goto .L45
+            end
+            .L46:
+        // @loc tests/test_core.hydro:965
+            t0 = 708
+            r0 := t0
+            goto .ret
+            .L45:
+        // @loc tests/test_core.hydro:969
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 6
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 10
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 14
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:970
+            addr_stack @t0, frame.l1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 2
+            a2 = 2
+            addr_stack @t0, frame.l2
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a3 := t0
+            t0 = 2
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 128
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex_mip.downsample_mip
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:971
+            t0 = 709
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:973
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            if t0 <u 127 then
+                goto .L48
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            if t0 >u 128 then
+                goto .L48
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 1]
+            if t0 <u 127 then
+                goto .L48
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 1]
+            if t0 >u 128 then
+                goto .L48
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0 + 2]
+            if t0 == 255 then
+                goto .L47
+            end
+            .L48:
+        // @loc tests/test_core.hydro:974
+            t0 = 710
+            r0 := t0
+            goto .ret
+            .L47:
+        // @loc tests/test_core.hydro:978
+        // @loc tests/test_core.hydro:979
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:980
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 4
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 5
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 6
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 7
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:981
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 8
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 9
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 10
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 11
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:982
+            addr_stack @t0, frame.l3
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 3
+            a2 = 1
+            addr_stack @t0, frame.l2
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a3 := t0
+            t0 = 1
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 128
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex_mip.downsample_mip
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:983
+            t0 = 711
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:985
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            if t0 <u 84 then
+                goto .L50
+            end
+            addr_stack @t0, frame.l2
+            t0 = mem8[t0]
+            if t0 <=u 86 then
+                goto .L49
+            end
+            .L50:
+        // @loc tests/test_core.hydro:986
+            t0 = 712
+            r0 := t0
+            goto .ret
+            .L49:
+        // @loc tests/test_core.hydro:991
+            r_s1 = 0
+        // @loc tests/test_core.hydro:992
+            .L51:
+            if r_s1 >=u 64 then
+                goto .L52
+            end
+        // @loc tests/test_core.hydro:993
+            r_s0 = 0
+        // @loc tests/test_core.hydro:994
+            .L53:
+            if r_s0 >=u 64 then
+                goto .L54
+            end
+        // @loc tests/test_core.hydro:995
+            t0 := r_s0
+            t1 = 73
+            t0 *= t1
+            t0:32 := t0:32
+            mem64[stack + frame.e0] = t0
+            t0 := r_s1
+            t1 = 151
+            t0 *= t1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            t0:32 := t0:32
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            t0 *= r_s1
+            t0:32 := t0:32
+            t1 = 19
+            t0 *= t1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            t0:32 := t0:32
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            t1 = 13
+            t0 *= t1
+            t0:32 := t0:32
+            mem64[stack + frame.e1] = t0
+            t0 := r_s1
+            t1 = 29
+            t0 *= t1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 ~= t1
+            t1 = 255
+            t0 &= t1
+            mem64[stack + frame.l6] = t0
+        // @loc tests/test_core.hydro:997
+            t0 := r_s0
+            t0 -= 32
+            mem64[stack + frame.l7] = t0
+        // @loc tests/test_core.hydro:998
+            t0 := r_s1
+            t0 -= 32
+            mem64[stack + frame.l8] = t0
+        // @loc tests/test_core.hydro:999
+            t0 = mem64[stack + frame.l7]
+            t1 = mem64[stack + frame.l7]
+            t0 *= t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l8]
+            t1 = mem64[stack + frame.l8]
+            t0 *= t1
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.l9] = t0
+        // @loc tests/test_core.hydro:1000
+            t0 = 240
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l9]
+            t1 = 5
+            if t1 == 0 then
+                t0 = 0
+            else
+                if_arch x86
+                    cmp @t1, -1
+                    je .L55
+                    mov rax, @t0
+                    cqo
+                    idiv @t1
+                    mov @t0, rax
+                    jmp .L56
+                .L55:
+                    neg @t0
+                .L56:
+                elseif_arch aarch64
+                    sdiv @t0, @t0, @t1
+                end
+            end
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 -= t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l6]
+            t0 -= 128
+            t1 = 2
+            if t1 == 0 then
+                t0 = 0
+            else
+                if_arch x86
+                    cmp @t1, -1
+                    je .L57
+                    mov rax, @t0
+                    cqo
+                    idiv @t1
+                    mov @t0, rax
+                    jmp .L58
+                .L57:
+                    neg @t0
+                .L58:
+                elseif_arch aarch64
+                    sdiv @t0, @t0, @t1
+                end
+            end
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.l10] = t0
+        // @loc tests/test_core.hydro:1001
+            r_s3 = 0
+        // @loc tests/test_core.hydro:1002
+            t0 = mem64[stack + frame.l10]
+            if t0 <=s 0 then
+        // @loc tests/test_core.hydro:1003
+            r_s3 = 0
+            else
+        // @loc tests/test_core.hydro:1004
+            t0 = mem64[stack + frame.l10]
+            if t0 >=s 255 then
+        // @loc tests/test_core.hydro:1005
+            r_s3 = 255
+            else
+        // @loc tests/test_core.hydro:1007
+            t0 = mem64[stack + frame.l10]
+            t0 = zext8(t0)
+            r_s3 := t0
+            end
+            end
+        // @loc tests/test_core.hydro:1009
+            t0 := r_s1
+            t0 <<= 6
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            t0 <<= 2
+            r_s4 := t0
+        // @loc tests/test_core.hydro:1010
+            t0 := r_s2
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 := r_s4
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 60
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1011
+            t0 := r_s2
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 := r_s4
+            t0 += 1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 160
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1012
+            t0 := r_s2
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 := r_s4
+            t0 += 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 50
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1013
+            t0 := r_s2
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 := r_s4
+            t0 += 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 := r_s3
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1014
+            t0 := r_s0
+            t0 += 1
+            t0:32 := t0:32
+            r_s0 := t0
+            goto .L53
+            .L54:
+        // @loc tests/test_core.hydro:1016
+            t0 := r_s1
+            t0 += 1
+            t0:32 := t0:32
+            r_s1 := t0
+            goto .L51
+            .L52:
+        // @loc tests/test_core.hydro:1019
+            t0 := r_s2
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 64
+            a2 = 64
+            a3 = 128
+            invoke tex_mip.measure_alpha_coverage
+            t0 := r0
+            mem64[stack + frame.l13] = t0
+        // @loc tests/test_core.hydro:1020
+            t0 = 64
+            t0 <<= 6
+            mem64[stack + frame.l14] = t0
+        // @loc tests/test_core.hydro:1021
+            t0 = mem64[stack + frame.l13]
+            if t0 == 0 then
+                goto .L60
+            end
+            t0 = mem64[stack + frame.l13]
+            t1 = mem64[stack + frame.l14]
+            if t0 ~= t1 then
+                goto .L59
+            end
+            .L60:
+        // @loc tests/test_core.hydro:1022
+            t0 = 713
+            r0 := t0
+            goto .ret
+            .L59:
+        // @loc tests/test_core.hydro:1027
+            t0 = 64
+            mem64[stack + frame.l15] = t0
+        // @loc tests/test_core.hydro:1028
+            t0 = 64
+            mem64[stack + frame.l16] = t0
+        // @loc tests/test_core.hydro:1029
+            t0 = 0
+            mem64[stack + frame.l17] = t0
+        // @loc tests/test_core.hydro:1030
+            .L61:
+            t0 = mem64[stack + frame.l17]
+            if t0 >=u 3 then
+                goto .L62
+            end
+        // @loc tests/test_core.hydro:1031
+            t0 = mem64[stack + frame.l15]
+            t0 >>= 1
+            mem64[stack + frame.l18] = t0
+        // @loc tests/test_core.hydro:1032
+            t0 = mem64[stack + frame.l16]
+            t0 >>= 1
+            mem64[stack + frame.l19] = t0
+        // @loc tests/test_core.hydro:1033
+            t0 := r_s2
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.l20] = t0
+        // @loc tests/test_core.hydro:1034
+            t0 := r_s2
+            movi @t1, 437344
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.l21] = t0
+        // @loc tests/test_core.hydro:1035
+            t0 = mem64[stack + frame.l17]
+            t1 = 1
+            t0 &= t1
+            if t0 == 1 then
+        // @loc tests/test_core.hydro:1036
+            t0 := r_s2
+            movi @t1, 437344
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.l20] = t0
+        // @loc tests/test_core.hydro:1037
+            t0 := r_s2
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.l21] = t0
+            end
+        // @loc tests/test_core.hydro:1039
+            a0 = mem64[stack + frame.l20]
+            a1 = mem64[stack + frame.l15]
+            a2 = mem64[stack + frame.l16]
+            a3 = mem64[stack + frame.l21]
+            t0 = 3
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex_mip.downsample_mip
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1040
+            t0 = 714
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1042
+            a0 = mem64[stack + frame.l21]
+            a1 = mem64[stack + frame.l18]
+            a2 = mem64[stack + frame.l19]
+            a3 = mem64[stack + frame.l13]
+            t0 = mem64[stack + frame.l14]
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 128
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex_mip.preserve_alpha_coverage
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1043
+            t0 = 715
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1045
+            t0 = mem64[stack + frame.l21]
+            a0 := t0
+            a1 = mem64[stack + frame.l18]
+            a2 = mem64[stack + frame.l19]
+            a3 = 128
+            invoke tex_mip.measure_alpha_coverage
+            t0 := r0
+            mem64[stack + frame.l22] = t0
+        // @loc tests/test_core.hydro:1046
+            t0 = mem64[stack + frame.l18]
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l19]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 *= t1
+            mem64[stack + frame.l23] = t0
+        // @loc tests/test_core.hydro:1048
+            t0 = mem64[stack + frame.l22]
+            t1 = mem64[stack + frame.l14]
+            t0 *= t1
+            mem64[stack + frame.l24] = t0
+        // @loc tests/test_core.hydro:1049
+            t0 = mem64[stack + frame.l13]
+            t1 = mem64[stack + frame.l23]
+            t0 *= t1
+            mem64[stack + frame.l25] = t0
+        // @loc tests/test_core.hydro:1050
+            t0 = 0
+            mem64[stack + frame.l26] = t0
+        // @loc tests/test_core.hydro:1051
+            t0 = mem64[stack + frame.l24]
+            t1 = mem64[stack + frame.l25]
+            if t0 >u t1 then
+        // @loc tests/test_core.hydro:1052
+            t0 = mem64[stack + frame.l24]
+            t1 = mem64[stack + frame.l25]
+            t0 -= t1
+            mem64[stack + frame.l26] = t0
+            else
+        // @loc tests/test_core.hydro:1054
+            t0 = mem64[stack + frame.l25]
+            t1 = mem64[stack + frame.l24]
+            t0 -= t1
+            mem64[stack + frame.l26] = t0
+            end
+        // @loc tests/test_core.hydro:1056
+            t0 = mem64[stack + frame.l26]
+            t1 = 100
+            t0 *= t1
+            mem64[stack + frame.e0] = t0
+            t0 = 3
+            t1 = mem64[stack + frame.l23]
+            t0 *= t1
+            t1 = mem64[stack + frame.l14]
+            t0 *= t1
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            if t0 >u t1 then
+        // @loc tests/test_core.hydro:1057
+            t0 = 716
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l17]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1059
+            t0 = mem64[stack + frame.l18]
+            mem64[stack + frame.l15] = t0
+        // @loc tests/test_core.hydro:1060
+            t0 = mem64[stack + frame.l19]
+            mem64[stack + frame.l16] = t0
+        // @loc tests/test_core.hydro:1061
+            t0 = mem64[stack + frame.l17]
+            t0 += 1
+            t0:32 := t0:32
+            mem64[stack + frame.l17] = t0
+            goto .L61
+            .L62:
+        // @loc tests/test_core.hydro:1064
+            t0 = 0
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+// @hydro-local _roundtrip_codec_tex1 ws *TestWorkspace tests/test_core.hydro 1069 1 0 0 8 7
+// @hydro-local _roundtrip_codec_tex1 fmt u16 tests/test_core.hydro 1070 1 2 0 2 7
+// @hydro-local _roundtrip_codec_tex1 cs u8 tests/test_core.hydro 1071 0 0 0 1 3
+// @hydro-local _roundtrip_codec_tex1 w u32 tests/test_core.hydro 1072 1 3 0 4 7
+// @hydro-local _roundtrip_codec_tex1 h u32 tests/test_core.hydro 1073 1 4 0 4 7
+// @hydro-local _roundtrip_codec_tex1 src_rgba const*u8 tests/test_core.hydro 1074 0 0 8 8 3
+// @hydro-local _roundtrip_codec_tex1 blk_len usize tests/test_core.hydro 1076 1 1 0 8 6
+// @hydro-local _roundtrip_codec_tex1 enc_rc i64 tests/test_core.hydro 1076 0 0 16 8 2
+// @hydro-local _roundtrip_codec_tex1 opts tex.TexEncodeOpts tests/test_core.hydro 1081 0 0 24 52 2
+// @hydro-local _roundtrip_codec_tex1 tmp *u8 tests/test_core.hydro 1082 0 0 80 8 2
+// @hydro-local _roundtrip_codec_tex1 mips [1]tex.TexMipInput tests/test_core.hydro 1094 0 0 88 24 2
+// @hydro-local _roundtrip_codec_tex1 out_len usize tests/test_core.hydro 1100 0 0 112 8 2
+// @hydro-local _roundtrip_codec_tex1 req tex.TexEncodeReq tests/test_core.hydro 1101 0 0 120 64 2
+// @hydro-local _roundtrip_codec_tex1 hdr tex.TexHeader tests/test_core.hydro 1118 0 0 184 128 2
+// @hydro-local _roundtrip_codec_tex1 desc tex.TexMipDesc tests/test_core.hydro 1122 0 0 312 32 2
+// @hydro-local _roundtrip_codec_tex1 dreq tex_codec.TexBlockDecodeReq tests/test_core.hydro 1133 0 0 344 48 2
+// @loc tests/test_core.hydro:1068
+align 4
+_roundtrip_codec_tex1:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        if_abi win64_x64
+            mov @t0, [rsp + 40]
+            mov @t1, [rsp + 48]
+        elseif_arch x86_64
+            mov @t0, r8
+            mov @t1, r9
+        elseif_arch aarch64
+            mov @t0, x4
+            mov @t1, x5
+        end
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l5: u64, l7: u64, l8: u8[56], l9: u64, l10: u8[24], l11: u64, l12: u8[64], l13: u8[128], l14: u8[32], l15: u8[48], e0: u64, e1: u64), outargs 48, align 16
+            t0:32 := t0:32
+            r_s4 := t0
+            t0 := t1
+            mem64[stack + frame.l5] = t0
+            r_s0 := a0
+            r_s2 := a1
+            r_s2 = zext16(r_s2)
+            t0 := a2
+            t0 = zext8(t0)
+            mem64[stack + frame.l2] = t0
+            r_s3 := a3
+            r_s3:32 := r_s3:32
+        // @loc tests/test_core.hydro:1076
+            a0 := r_s2
+            a1 = mem64[stack + frame.l5]
+            a2 := r_s3
+            a3 := r_s4
+            t0 := r_s0
+            movi @t1, 411488
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex_codec.encode_blocks
+            r_s1 := r0
+            mem64[stack + frame.l7] = r1
+        // @loc tests/test_core.hydro:1077
+            t0 = mem64[stack + frame.l7]
+            if t0 ~= 0 then
+                goto .L64
+            end
+            if r_s1 ~= 0 then
+                goto .L63
+            end
+            .L64:
+        // @loc tests/test_core.hydro:1078
+            t0 = 1
+            r0 := t0
+            goto .ret
+            .L63:
+        // @loc tests/test_core.hydro:1081
+        // @loc tests/test_core.hydro:1082
+            addr_stack @t0, frame.l8
+            a0 := t0
+            a1 = 52
+            invoke smem.zero
+            t0 := r0
+            mem64[stack + frame.l9] = t0
+        // @loc tests/test_core.hydro:1083
+            addr_stack @t0, frame.l8
+            mem64[stack + frame.e0] = t0
+            t0 := r_s2
+            t1 = mem64[stack + frame.e0]
+            mem16[t1] = t0
+        // @loc tests/test_core.hydro:1084
+            addr_stack @t0, frame.l8
+            t0 += 2
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1085
+            addr_stack @t0, frame.l8
+            t0 += 3
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l2]
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1086
+            addr_stack @t0, frame.l8
+            t0 += 4
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1087
+            addr_stack @t0, frame.l8
+            t0 += 5
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1088
+            addr_stack @t0, frame.l8
+            t0 += 10
+            mem64[stack + frame.e0] = t0
+            t0 = 12
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1089
+            addr_stack @t0, frame.l8
+            t0 += 9
+            mem64[stack + frame.e0] = t0
+            t0 = 8
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1090
+            addr_stack @t0, frame.l8
+            t0 += 16
+            mem64[stack + frame.e0] = t0
+            t0 := r_s3
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+        // @loc tests/test_core.hydro:1091
+            addr_stack @t0, frame.l8
+            t0 += 20
+            mem64[stack + frame.e0] = t0
+            t0 := r_s4
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+        // @loc tests/test_core.hydro:1092
+            addr_stack @t0, frame.l8
+            t0 += 24
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+        // @loc tests/test_core.hydro:1094
+        // @loc tests/test_core.hydro:1095
+            addr_stack @t0, frame.l10
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = 24
+            t0 *= t1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 24
+            invoke smem.zero
+            t0 := r0
+            mem64[stack + frame.l9] = t0
+        // @loc tests/test_core.hydro:1096
+            addr_stack @t0, frame.l10
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = 24
+            t0 *= t1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            movi @t1, 411488
+            t0 += t1
+            mem64[stack + frame.e1] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1097
+            addr_stack @t0, frame.l10
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = 24
+            t0 *= t1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            t0 += 8
+            mem64[stack + frame.e0] = t0
+            t0 := r_s1
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1098
+            addr_stack @t0, frame.l10
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = 24
+            t0 *= t1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            t0 += 16
+            mem64[stack + frame.e0] = t0
+            t0 = 1
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1100
+            t0 = 0
+            mem64[stack + frame.l11] = t0
+        // @loc tests/test_core.hydro:1101
+        // @loc tests/test_core.hydro:1102
+            addr_stack @t0, frame.l12
+            mem64[stack + frame.e0] = t0
+            addr_stack @t0, frame.l8
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1103
+            addr_stack @t0, frame.l12
+            t0 += 8
+            mem64[stack + frame.e0] = t0
+            addr_stack @t0, frame.l10
+            mem64[stack + frame.e1] = t0
+            t0 = 0
+            t1 = 24
+            t0 *= t1
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1104
+            addr_stack @t0, frame.l12
+            t0 += 16
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            movi @t1, 313168
+            t0 += t1
+            mem64[stack + frame.e1] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1105
+            addr_stack @t0, frame.l12
+            t0 += 24
+            mem64[stack + frame.e0] = t0
+            t0 = 32768
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1106
+            addr_stack @t0, frame.l12
+            t0 += 32
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            mem64[stack + frame.e1] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1107
+            addr_stack @t0, frame.l12
+            t0 += 40
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            t0 += 1872
+            mem64[stack + frame.e1] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1108
+            addr_stack @t0, frame.l12
+            t0 += 48
+            mem64[stack + frame.e0] = t0
+            movi @t0, 163840
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1109
+            addr_stack @t0, frame.l12
+            t0 += 56
+            mem64[stack + frame.e0] = t0
+            addr_stack @t0, frame.l11
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1111
+            addr_stack @t0, frame.l12
+            a0 := t0
+            invoke tex.encode
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1112
+            t0 = 2
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1114
+            t0 := r_s0
+            movi @t1, 313168
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = mem64[stack + frame.l11]
+            t0 := r_s0
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a2 := t0
+            invoke tex.validate
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1115
+            t0 = 3
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1118
+        // @loc tests/test_core.hydro:1119
+            t0 := r_s0
+            movi @t1, 313168
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = mem64[stack + frame.l11]
+            addr_stack @t0, frame.l13
+            a2 := t0
+            invoke tex.open_header
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1120
+            t0 = 4
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1122
+        // @loc tests/test_core.hydro:1123
+            t0 := r_s0
+            movi @t1, 313168
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = mem64[stack + frame.l11]
+            addr_stack @t0, frame.l13
+            a2 := t0
+            a3 = 0
+            addr_stack @t0, frame.l14
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke tex.get_mip_desc
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1124
+            t0 = 5
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1126
+            t0 := r_s0
+            movi @t1, 313168
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = mem64[stack + frame.l11]
+            addr_stack @t0, frame.l14
+            a2 := t0
+            t0 := r_s0
+            movi @t1, 416864
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a3 := t0
+            t0 = 4096
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 0
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex.decode_mip
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1127
+            t0 = 6
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1129
+            t0 := r_s0
+            movi @t1, 416864
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            t0 := r_s0
+            movi @t1, 411488
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 := r_s1
+            invoke smem.eq
+            t0 := r0
+            if t0 ~= 0 then
+                goto .L65
+            end
+        // @loc tests/test_core.hydro:1130
+            t0 = 7
+            r0 := t0
+            goto .ret
+            .L65:
+        // @loc tests/test_core.hydro:1133
+        // @loc tests/test_core.hydro:1134
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            movi @t1, 416864
+            t0 += t1
+            mem64[stack + frame.e1] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1135
+            addr_stack @t0, frame.l15
+            t0 += 8
+            mem64[stack + frame.e0] = t0
+            t0 := r_s1
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1136
+            addr_stack @t0, frame.l15
+            t0 += 16
+            mem64[stack + frame.e0] = t0
+            t0 := r_s0
+            movi @t1, 437344
+            t0 += t1
+            mem64[stack + frame.e1] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e1]
+            t0 += t1
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1137
+            addr_stack @t0, frame.l15
+            t0 += 24
+            mem64[stack + frame.e0] = t0
+            t0 = 16384
+            t1 = mem64[stack + frame.e0]
+            mem64[t1] = t0
+        // @loc tests/test_core.hydro:1138
+            addr_stack @t0, frame.l15
+            t0 += 32
+            mem64[stack + frame.e0] = t0
+            t0 := r_s3
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+        // @loc tests/test_core.hydro:1139
+            addr_stack @t0, frame.l15
+            t0 += 36
+            mem64[stack + frame.e0] = t0
+            t0 := r_s4
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+        // @loc tests/test_core.hydro:1140
+            addr_stack @t0, frame.l15
+            t0 += 40
+            mem64[stack + frame.e0] = t0
+            t0 := r_s2
+            t1 = mem64[stack + frame.e0]
+            mem16[t1] = t0
+        // @loc tests/test_core.hydro:1141
+            addr_stack @t0, frame.l15
+            t0 += 42
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem16[t1] = t0
+        // @loc tests/test_core.hydro:1142
+            addr_stack @t0, frame.l15
+            t0 += 44
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem32[t1] = t0
+        // @loc tests/test_core.hydro:1143
+            addr_stack @t0, frame.l15
+            a0 := t0
+            invoke tex_codec.decode_blocks
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1144
+            t0 = 8
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1146
+            t0 = 0
+            r0 := t0
+        .ret:
+        end
+        ret
+    end
+
+// @hydro-local test_gpu_codecs_and_tex1 ws *TestWorkspace tests/test_core.hydro 1150 1 0 0 8 7
+// @hydro-local test_gpu_codecs_and_tex1 w u32 tests/test_core.hydro 1151 0 0 0 4 2
+// @hydro-local test_gpu_codecs_and_tex1 h u32 tests/test_core.hydro 1152 0 0 8 4 2
+// @hydro-local test_gpu_codecs_and_tex1 y u32 tests/test_core.hydro 1155 1 1 0 4 6
+// @hydro-local test_gpu_codecs_and_tex1 x u32 tests/test_core.hydro 1157 1 4 0 4 6
+// @hydro-local test_gpu_codecs_and_tex1 off u64 tests/test_core.hydro 1159 0 0 16 8 2
+// @hydro-local test_gpu_codecs_and_tex1 x u32 tests/test_core.hydro 1204 1 3 0 4 6
+// @hydro-local test_gpu_codecs_and_tex1 off u64 tests/test_core.hydro 1206 0 0 24 8 2
+// @hydro-local test_gpu_codecs_and_tex1 x u32 tests/test_core.hydro 1243 0 0 32 4 2
+// @hydro-local test_gpu_codecs_and_tex1 nx f64 tests/test_core.hydro 1245 0 0 40 8 2
+// @hydro-local test_gpu_codecs_and_tex1 ny f64 tests/test_core.hydro 1246 0 0 48 8 2
+// @hydro-local test_gpu_codecs_and_tex1 nz2 f64 tests/test_core.hydro 1247 0 0 56 8 2
+// @hydro-local test_gpu_codecs_and_tex1 nz f64 tests/test_core.hydro 1249 0 0 64 8 2
+// @hydro-local test_gpu_codecs_and_tex1 k u32 tests/test_core.hydro 1250 1 2 0 4 6
+// @hydro-local test_gpu_codecs_and_tex1 off u64 tests/test_core.hydro 1255 0 0 72 8 2
+// @hydro-local test_gpu_codecs_and_tex1 cblk [64]u8 tests/test_core.hydro 1272 0 0 80 64 2
+// @hydro-local test_gpu_codecs_and_tex1 ci u32 tests/test_core.hydro 1273 0 0 144 4 2
+// @hydro-local test_gpu_codecs_and_tex1 ve_out [16]u8 tests/test_core.hydro 1281 0 0 152 16 2
+// @hydro-local test_gpu_codecs_and_tex1 ve_len usize tests/test_core.hydro 1282 0 0 168 8 2
+// @hydro-local test_gpu_codecs_and_tex1 ve_rc i64 tests/test_core.hydro 1282 0 0 176 8 2
+// @hydro-local test_gpu_codecs_and_tex1 ve_dec [64]u8 tests/test_core.hydro 1290 0 0 184 64 2
+// @hydro-local test_gpu_codecs_and_tex1 pblk [64]u8 tests/test_core.hydro 1299 0 0 248 64 2
+// @hydro-local test_gpu_codecs_and_tex1 bc1_out [8]u8 tests/test_core.hydro 1315 0 0 312 8 2
+// @hydro-local test_gpu_codecs_and_tex1 bc1_len usize tests/test_core.hydro 1316 0 0 320 8 2
+// @hydro-local test_gpu_codecs_and_tex1 bc1_rc i64 tests/test_core.hydro 1316 0 0 328 8 2
+// @hydro-local test_gpu_codecs_and_tex1 bc1_dec [64]u8 tests/test_core.hydro 1320 0 0 336 64 2
+// @hydro-local test_gpu_codecs_and_tex1 bad_bc7 [16]u8 tests/test_core.hydro 1339 0 0 400 16 2
+// @hydro-local test_gpu_codecs_and_tex1 tmp2 *u8 tests/test_core.hydro 1340 0 0 416 8 2
+// @loc tests/test_core.hydro:1150
+align 4
+test_gpu_codecs_and_tex1:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u8[64], l16: u64, l17: u8[16], l18: u64, l19: u64, l20: u8[64], l21: u8[64], l22: u64, l23: u64, l24: u64, l25: u8[64], l26: u8[16], l27: u64, e0: u64, e1: u64), outargs 48, align 16
+            r_s0 := a0
+        // @loc tests/test_core.hydro:1151
+            t0 = 19
+            mem64[stack + frame.l1] = t0
+        // @loc tests/test_core.hydro:1152
+            t0 = 13
+            mem64[stack + frame.l2] = t0
+        // @loc tests/test_core.hydro:1155
+            r_s1 = 0
+        // @loc tests/test_core.hydro:1156
+            .L66:
+            t0 = mem64[stack + frame.l2]
+            if r_s1 >=u t0 then
+                goto .L67
+            end
+        // @loc tests/test_core.hydro:1157
+            r_s4 = 0
+        // @loc tests/test_core.hydro:1158
+            .L68:
+            t0 = mem64[stack + frame.l1]
+            if r_s4 >=u t0 then
+                goto .L69
+            end
+        // @loc tests/test_core.hydro:1159
+            t0 := r_s1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l1]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 *= t1
+            mem64[stack + frame.e0] = t0
+            t0 := r_s4
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            t0 <<= 2
+            mem64[stack + frame.l5] = t0
+        // @loc tests/test_core.hydro:1160
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l5]
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 20
+            mem64[stack + frame.e1] = t0
+            t0 := r_s4
+            t1 = 6
+            t0 *= t1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            mem64[stack + frame.e1] = t0
+            t0 := r_s1
+            t1 = 5
+            t0 *= t1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            t0 = zext8(t0)
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1161
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l5]
+            t0 += 1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 30
+            mem64[stack + frame.e1] = t0
+            t0 := r_s4
+            t0 <<= 2
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            mem64[stack + frame.e1] = t0
+            t0 := r_s1
+            t1 = 7
+            t0 *= t1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            t0 = zext8(t0)
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1162
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l5]
+            t0 += 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 40
+            mem64[stack + frame.e1] = t0
+            t0 := r_s4
+            t0 += r_s1
+            t0:32 := t0:32
+            t1 = 5
+            t0 *= t1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            t0 = zext8(t0)
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1163
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l5]
+            t0 += 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1164
+            t0 := r_s4
+            t0 += 1
+            t0:32 := t0:32
+            r_s4 := t0
+            goto .L68
+            .L69:
+        // @loc tests/test_core.hydro:1166
+            t0 := r_s1
+            t0 += 1
+            t0:32 := t0:32
+            r_s1 := t0
+            goto .L66
+            .L67:
+        // @loc tests/test_core.hydro:1170
+            a0 := r_s0
+            a1 = 1
+            a2 = 1
+            a3 = mem64[stack + frame.l1]
+            t0 = mem64[stack + frame.l2]
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke _roundtrip_codec_tex1
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1171
+            t0 = 801
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1173
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            t0 := r_s0
+            movi @t1, 437344
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = mem64[stack + frame.l1]
+            a3 = mem64[stack + frame.l2]
+            t0 = 3
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke _compute_mse_x100
+            t0 := r0
+            if t0 >u 4000 then
+        // @loc tests/test_core.hydro:1174
+            t0 = 802
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1178
+            a0 := r_s0
+            a1 = 4
+            a2 = 0
+            a3 = mem64[stack + frame.l1]
+            t0 = mem64[stack + frame.l2]
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke _roundtrip_codec_tex1
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1179
+            t0 = 803
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1181
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            t0 := r_s0
+            movi @t1, 437344
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = mem64[stack + frame.l1]
+            a3 = mem64[stack + frame.l2]
+            t0 = 1
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke _compute_mse_x100
+            t0 := r0
+            if t0 >u 4000 then
+        // @loc tests/test_core.hydro:1182
+            t0 = 804
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1186
+            a0 := r_s0
+            a1 = 7
+            a2 = 1
+            a3 = mem64[stack + frame.l1]
+            t0 = mem64[stack + frame.l2]
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke _roundtrip_codec_tex1
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1187
+            t0 = 805
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1189
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            t0 := r_s0
+            movi @t1, 437344
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = mem64[stack + frame.l1]
+            a3 = mem64[stack + frame.l2]
+            t0 = 4
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke _compute_mse_x100
+            t0 := r0
+            if t0 >u 2500 then
+        // @loc tests/test_core.hydro:1190
+            t0 = 806
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1194
+            a0 := r_s0
+            a1 = 8
+            a2 = 1
+            a3 = mem64[stack + frame.l1]
+            t0 = mem64[stack + frame.l2]
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke _roundtrip_codec_tex1
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1195
+            t0 = 807
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1197
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            t0 := r_s0
+            movi @t1, 437344
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = mem64[stack + frame.l1]
+            a3 = mem64[stack + frame.l2]
+            t0 = 4
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke _compute_mse_x100
+            t0 := r0
+            if t0 >u 2500 then
+        // @loc tests/test_core.hydro:1198
+            t0 = 808
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1202
+            r_s1 = 0
+        // @loc tests/test_core.hydro:1203
+            .L70:
+            t0 = mem64[stack + frame.l2]
+            if r_s1 >=u t0 then
+                goto .L71
+            end
+        // @loc tests/test_core.hydro:1204
+            r_s3 = 0
+        // @loc tests/test_core.hydro:1205
+            .L72:
+            t0 = mem64[stack + frame.l1]
+            if r_s3 >=u t0 then
+                goto .L73
+            end
+        // @loc tests/test_core.hydro:1206
+            t0 := r_s1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l1]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 *= t1
+            mem64[stack + frame.e0] = t0
+            t0 := r_s3
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            t0 <<= 2
+            mem64[stack + frame.l7] = t0
+        // @loc tests/test_core.hydro:1207
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l7]
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 25
+            mem64[stack + frame.e1] = t0
+            t0 := r_s3
+            t1 = 5
+            t0 *= t1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            mem64[stack + frame.e1] = t0
+            t0 := r_s1
+            t0 <<= 2
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            t0 = zext8(t0)
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1208
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l7]
+            t0 += 1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 40
+            mem64[stack + frame.e1] = t0
+            t0 := r_s3
+            t0 <<= 2
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            mem64[stack + frame.e1] = t0
+            t0 := r_s1
+            t1 = 6
+            t0 *= t1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            t0 = zext8(t0)
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1209
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l7]
+            t0 += 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 50
+            mem64[stack + frame.e1] = t0
+            t0 := r_s3
+            t0 += r_s1
+            t0:32 := t0:32
+            t1 = 5
+            t0 *= t1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            t0 = zext8(t0)
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1210
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l7]
+            t0 += 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 60
+            mem64[stack + frame.e1] = t0
+            t0 := r_s3
+            t1 = 5
+            t0 *= t1
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            mem64[stack + frame.e1] = t0
+            t0 := r_s1
+            t0 <<= 2
+            t0:32 := t0:32
+            t1 := t0
+            t0 = mem64[stack + frame.e1]
+            t0 += t1
+            t0:32 := t0:32
+            t0 = zext8(t0)
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1211
+            t0 := r_s3
+            t0 += 1
+            t0:32 := t0:32
+            r_s3 := t0
+            goto .L72
+            .L73:
+        // @loc tests/test_core.hydro:1213
+            t0 := r_s1
+            t0 += 1
+            t0:32 := t0:32
+            r_s1 := t0
+            goto .L70
+            .L71:
+        // @loc tests/test_core.hydro:1217
+            a0 := r_s0
+            a1 = 3
+            a2 = 1
+            a3 = mem64[stack + frame.l1]
+            t0 = mem64[stack + frame.l2]
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke _roundtrip_codec_tex1
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1218
+            t0 = 809
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1220
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            t0 := r_s0
+            movi @t1, 437344
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = mem64[stack + frame.l1]
+            a3 = mem64[stack + frame.l2]
+            t0 = 4
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke _compute_mse_x100
+            t0 := r0
+            if t0 >u 2500 then
+        // @loc tests/test_core.hydro:1221
+            t0 = 810
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1225
+            a0 := r_s0
+            a1 = 7
+            a2 = 1
+            a3 = mem64[stack + frame.l1]
+            t0 = mem64[stack + frame.l2]
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke _roundtrip_codec_tex1
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1226
+            t0 = 811
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1228
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            t0 := r_s0
+            movi @t1, 437344
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = mem64[stack + frame.l1]
+            a3 = mem64[stack + frame.l2]
+            t0 = 4
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke _compute_mse_x100
+            t0 := r0
+            if t0 >u 2500 then
+        // @loc tests/test_core.hydro:1229
+            t0 = 812
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1233
+            a0 := r_s0
+            a1 = 8
+            a2 = 1
+            a3 = mem64[stack + frame.l1]
+            t0 = mem64[stack + frame.l2]
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke _roundtrip_codec_tex1
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1234
+            t0 = 813
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1236
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            t0 := r_s0
+            movi @t1, 437344
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = mem64[stack + frame.l1]
+            a3 = mem64[stack + frame.l2]
+            t0 = 4
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke _compute_mse_x100
+            t0 := r0
+            if t0 >u 2500 then
+        // @loc tests/test_core.hydro:1237
+            t0 = 814
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1241
+            r_s1 = 0
+        // @loc tests/test_core.hydro:1242
+            .L74:
+            t0 = mem64[stack + frame.l2]
+            if r_s1 >=u t0 then
+                goto .L75
+            end
+        // @loc tests/test_core.hydro:1243
+            t0 = 0
+            mem64[stack + frame.l8] = t0
+        // @loc tests/test_core.hydro:1244
+            .L76:
+            t0 = mem64[stack + frame.l8]
+            t1 = mem64[stack + frame.l1]
+            if t0 >=u t1 then
+                goto .L77
+            end
+        // @loc tests/test_core.hydro:1245
+            t0 = mem64[stack + frame.l8]
+            if_arch aarch64
+                scvtf d0, @t0
+                fmov @t0, d0
+            elseif_arch x86
+                cvtsi2sd xmm0, @t0
+                movq @t0, xmm0
+            end
+            if_arch aarch64
+                fmov d0, @t0
+            elseif_arch x86
+                movq xmm0, @t0
+            end
+            movi @t0, 4625759767262920704
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fdiv d0, d0, d1
+            elseif_arch x86
+                divsd xmm0, xmm1
+            end
+            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fsub d0, d0, d1
+            elseif_arch x86
+                subsd xmm0, xmm1
+            end
+            movi @t0, 4605380978949069210
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fmul d0, d0, d1
+            elseif_arch x86
+                mulsd xmm0, xmm1
+            end
+            addr_stack @t1, frame.l9
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc tests/test_core.hydro:1246
+            t0 := r_s1
+            if_arch aarch64
+                scvtf d0, @t0
+                fmov @t0, d0
+            elseif_arch x86
+                cvtsi2sd xmm0, @t0
+                movq @t0, xmm0
+            end
+            if_arch aarch64
+                fmov d0, @t0
+            elseif_arch x86
+                movq xmm0, @t0
+            end
+            movi @t0, 4622945017495814144
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fdiv d0, d0, d1
+            elseif_arch x86
+                divsd xmm0, xmm1
+            end
+            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fsub d0, d0, d1
+            elseif_arch x86
+                subsd xmm0, xmm1
+            end
+            movi @t0, 4605380978949069210
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fmul d0, d0, d1
+            elseif_arch x86
+                mulsd xmm0, xmm1
+            end
+            addr_stack @t1, frame.l10
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc tests/test_core.hydro:1247
+            movi @t0, 4607182418800017408
+            if_arch aarch64
+                fmov d0, @t0
+            elseif_arch x86
+                movq xmm0, @t0
+            end
+            addr_stack @t1, frame.e0
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+            addr_stack @t1, frame.l9
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l9
+            if_arch aarch64
+                ldr d1, [@t1]
+            elseif_arch x86
+                movsd xmm1, [@t1]
+            end
+            if_arch aarch64
+                fmul d0, d0, d1
+            elseif_arch x86
+                mulsd xmm0, xmm1
+            end
+            if_arch aarch64
+                fmov d1, d0
+            elseif_arch x86
+                movsd xmm1, xmm0
+            end
+            addr_stack @t1, frame.e0
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            if_arch aarch64
+                fsub d0, d0, d1
+            elseif_arch x86
+                subsd xmm0, xmm1
+            end
+            addr_stack @t1, frame.e0
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+            addr_stack @t1, frame.l10
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l10
+            if_arch aarch64
+                ldr d1, [@t1]
+            elseif_arch x86
+                movsd xmm1, [@t1]
+            end
+            if_arch aarch64
+                fmul d0, d0, d1
+            elseif_arch x86
+                mulsd xmm0, xmm1
+            end
+            if_arch aarch64
+                fmov d1, d0
+            elseif_arch x86
+                movsd xmm1, xmm0
+            end
+            addr_stack @t1, frame.e0
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            if_arch aarch64
+                fsub d0, d0, d1
+            elseif_arch x86
+                subsd xmm0, xmm1
+            end
+            addr_stack @t1, frame.l11
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc tests/test_core.hydro:1249
+            movi @t0, 4607182418800017408
+            if_arch aarch64
+                fmov d0, @t0
+            elseif_arch x86
+                movq xmm0, @t0
+            end
+            addr_stack @t1, frame.l12
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc tests/test_core.hydro:1250
+            r_s2 = 0
+        // @loc tests/test_core.hydro:1251
+            .L78:
+            if r_s2 >=u 12 then
+                goto .L79
+            end
+        // @loc tests/test_core.hydro:1252
+            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fmov d0, @t0
+            elseif_arch x86
+                movq xmm0, @t0
+            end
+            addr_stack @t1, frame.e0
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+            addr_stack @t1, frame.l12
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.e1
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+            addr_stack @t1, frame.l11
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            addr_stack @t1, frame.l12
+            if_arch aarch64
+                ldr d1, [@t1]
+            elseif_arch x86
+                movsd xmm1, [@t1]
+            end
+            if_arch aarch64
+                fdiv d0, d0, d1
+            elseif_arch x86
+                divsd xmm0, xmm1
+            end
+            if_arch aarch64
+                fmov d1, d0
+            elseif_arch x86
+                movsd xmm1, xmm0
+            end
+            addr_stack @t1, frame.e1
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            if_arch aarch64
+                fadd d0, d0, d1
+            elseif_arch x86
+                addsd xmm0, xmm1
+            end
+            if_arch aarch64
+                fmov d1, d0
+            elseif_arch x86
+                movsd xmm1, xmm0
+            end
+            addr_stack @t1, frame.e0
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            if_arch aarch64
+                fmul d0, d0, d1
+            elseif_arch x86
+                mulsd xmm0, xmm1
+            end
+            addr_stack @t1, frame.l12
+            if_arch aarch64
+                str d0, [@t1]
+            elseif_arch x86
+                movsd [@t1], xmm0
+            end
+        // @loc tests/test_core.hydro:1253
+            t0 := r_s2
+            t0 += 1
+            t0:32 := t0:32
+            r_s2 := t0
+            goto .L78
+            .L79:
+        // @loc tests/test_core.hydro:1255
+            t0 := r_s1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l1]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 *= t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l8]
+            t1 := t0
+            t0 = mem64[stack + frame.e0]
+            t0 += t1
+            t0 <<= 2
+            mem64[stack + frame.l14] = t0
+        // @loc tests/test_core.hydro:1256
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l14]
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            addr_stack @t1, frame.l9
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fmul d0, d0, d1
+            elseif_arch x86
+                mulsd xmm0, xmm1
+            end
+            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fadd d0, d0, d1
+            elseif_arch x86
+                addsd xmm0, xmm1
+            end
+            movi @t0, 4643176031446892544
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fmul d0, d0, d1
+            elseif_arch x86
+                mulsd xmm0, xmm1
+            end
+            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fadd d0, d0, d1
+            elseif_arch x86
+                addsd xmm0, xmm1
+            end
+            if_arch aarch64
+                fmov @t0, d0
+            elseif_arch x86
+                movq @t0, xmm0
+            end
+            if_arch aarch64
+                fmov d0, @t0
+                fcvtzs @t0, d0
+            elseif_arch x86
+                movq xmm0, @t0
+                cvttsd2si @t0, xmm0
+            end
+            t0:32 := t0:32
+            t0 = zext8(t0)
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1257
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l14]
+            t0 += 1
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            addr_stack @t1, frame.l10
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fmul d0, d0, d1
+            elseif_arch x86
+                mulsd xmm0, xmm1
+            end
+            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fadd d0, d0, d1
+            elseif_arch x86
+                addsd xmm0, xmm1
+            end
+            movi @t0, 4643176031446892544
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fmul d0, d0, d1
+            elseif_arch x86
+                mulsd xmm0, xmm1
+            end
+            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fadd d0, d0, d1
+            elseif_arch x86
+                addsd xmm0, xmm1
+            end
+            if_arch aarch64
+                fmov @t0, d0
+            elseif_arch x86
+                movq @t0, xmm0
+            end
+            if_arch aarch64
+                fmov d0, @t0
+                fcvtzs @t0, d0
+            elseif_arch x86
+                movq xmm0, @t0
+                cvttsd2si @t0, xmm0
+            end
+            t0:32 := t0:32
+            t0 = zext8(t0)
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1258
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l14]
+            t0 += 2
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            addr_stack @t1, frame.l12
+            if_arch aarch64
+                ldr d0, [@t1]
+            elseif_arch x86
+                movsd xmm0, [@t1]
+            end
+            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fmul d0, d0, d1
+            elseif_arch x86
+                mulsd xmm0, xmm1
+            end
+            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fadd d0, d0, d1
+            elseif_arch x86
+                addsd xmm0, xmm1
+            end
+            movi @t0, 4643176031446892544
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fmul d0, d0, d1
+            elseif_arch x86
+                mulsd xmm0, xmm1
+            end
+            movi @t0, 4602678819172646912
+            if_arch aarch64
+                fmov d1, @t0
+            elseif_arch x86
+                movq xmm1, @t0
+            end
+            if_arch aarch64
+                fadd d0, d0, d1
+            elseif_arch x86
+                addsd xmm0, xmm1
+            end
+            if_arch aarch64
+                fmov @t0, d0
+            elseif_arch x86
+                movq @t0, xmm0
+            end
+            if_arch aarch64
+                fmov d0, @t0
+                fcvtzs @t0, d0
+            elseif_arch x86
+                movq xmm0, @t0
+                cvttsd2si @t0, xmm0
+            end
+            t0:32 := t0:32
+            t0 = zext8(t0)
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1259
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l14]
+            t0 += 3
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1260
+            t0 = mem64[stack + frame.l8]
+            t0 += 1
+            t0:32 := t0:32
+            mem64[stack + frame.l8] = t0
+            goto .L76
+            .L77:
+        // @loc tests/test_core.hydro:1262
+            t0 := r_s1
+            t0 += 1
+            t0:32 := t0:32
+            r_s1 := t0
+            goto .L74
+            .L75:
+        // @loc tests/test_core.hydro:1264
+            a0 := r_s0
+            a1 = 5
+            a2 = 0
+            a3 = mem64[stack + frame.l1]
+            t0 = mem64[stack + frame.l2]
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke _roundtrip_codec_tex1
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1265
+            t0 = 815
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1267
+            t0 := r_s0
+            movi @t1, 420960
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            t0 := r_s0
+            movi @t1, 437344
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = mem64[stack + frame.l1]
+            a3 = mem64[stack + frame.l2]
+            t0 = 4
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke _compute_mse_x100
+            t0 := r0
+            if t0 >u 4000 then
+        // @loc tests/test_core.hydro:1268
+            t0 = 816
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1272
+        // @loc tests/test_core.hydro:1273
+            t0 = 0
+            mem64[stack + frame.l16] = t0
+        // @loc tests/test_core.hydro:1274
+            .L80:
+            t0 = mem64[stack + frame.l16]
+            if t0 >=u 16 then
+                goto .L81
+            end
+        // @loc tests/test_core.hydro:1275
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 42
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1276
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 1
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 137
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1277
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 2
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 211
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1278
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 3
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 180
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1279
+            t0 = mem64[stack + frame.l16]
+            t0 += 1
+            t0:32 := t0:32
+            mem64[stack + frame.l16] = t0
+            goto .L80
+            .L81:
+        // @loc tests/test_core.hydro:1281
+        // @loc tests/test_core.hydro:1282
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 4
+            a2 = 4
+            addr_stack @t0, frame.l17
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a3 := t0
+            t0 = 16
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke tex_codec.encode_astc_4x4
+            mem64[stack + frame.l18] = r0
+            mem64[stack + frame.l19] = r1
+        // @loc tests/test_core.hydro:1283
+            t0 = mem64[stack + frame.l19]
+            if t0 ~= 0 then
+                goto .L83
+            end
+            t0 = mem64[stack + frame.l18]
+            if t0 == 16 then
+                goto .L82
+            end
+            .L83:
+        // @loc tests/test_core.hydro:1284
+            t0 = 817
+            r0 := t0
+            goto .ret
+            .L82:
+        // @loc tests/test_core.hydro:1287
+            addr_stack @t0, frame.l17
+            t0 = mem8[t0]
+            if t0 ~= 252 then
+                goto .L85
+            end
+            addr_stack @t0, frame.l17
+            t0 = mem8[t0 + 1]
+            if t0 ~= 253 then
+                goto .L85
+            end
+            addr_stack @t0, frame.l17
+            t0 = mem8[t0 + 2]
+            if t0 ~= 255 then
+                goto .L85
+            end
+            addr_stack @t0, frame.l17
+            t0 = mem8[t0 + 7]
+            if t0 == 255 then
+                goto .L84
+            end
+            .L85:
+        // @loc tests/test_core.hydro:1288
+            t0 = 818
+            r0 := t0
+            goto .ret
+            .L84:
+        // @loc tests/test_core.hydro:1290
+        // @loc tests/test_core.hydro:1291
+            addr_stack @t0, frame.l17
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 16
+            a2 = 4
+            a3 = 4
+            addr_stack @t0, frame.l20
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 64
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex_codec.decode_astc_4x4
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1292
+            t0 = 819
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1294
+            addr_stack @t0, frame.l20
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            addr_stack @t0, frame.l15
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a1 := t0
+            a2 = 64
+            invoke smem.eq
+            t0 := r0
+            if t0 ~= 0 then
+                goto .L86
+            end
+        // @loc tests/test_core.hydro:1295
+            t0 = 820
+            r0 := t0
+            goto .ret
+            .L86:
+        // @loc tests/test_core.hydro:1299
+        // @loc tests/test_core.hydro:1300
+            t0 = 0
+            mem64[stack + frame.l16] = t0
+        // @loc tests/test_core.hydro:1301
+            .L87:
+            t0 = mem64[stack + frame.l16]
+            if t0 >=u 16 then
+                goto .L88
+            end
+        // @loc tests/test_core.hydro:1302
+            t0 = mem64[stack + frame.l16]
+            if t0 <u 8 then
+        // @loc tests/test_core.hydro:1303
+            addr_stack @t0, frame.l21
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 200
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1304
+            addr_stack @t0, frame.l21
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 1
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 100
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1305
+            addr_stack @t0, frame.l21
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 2
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 50
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1306
+            addr_stack @t0, frame.l21
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 3
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 255
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            else
+        // @loc tests/test_core.hydro:1308
+            addr_stack @t0, frame.l21
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 10
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1309
+            addr_stack @t0, frame.l21
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 1
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 20
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1310
+            addr_stack @t0, frame.l21
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 2
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 30
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+        // @loc tests/test_core.hydro:1311
+            addr_stack @t0, frame.l21
+            mem64[stack + frame.e0] = t0
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 3
+            t0:32 := t0:32
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            mem8[t1] = t0
+            end
+        // @loc tests/test_core.hydro:1313
+            t0 = mem64[stack + frame.l16]
+            t0 += 1
+            t0:32 := t0:32
+            mem64[stack + frame.l16] = t0
+            goto .L87
+            .L88:
+        // @loc tests/test_core.hydro:1315
+        // @loc tests/test_core.hydro:1316
+            addr_stack @t0, frame.l21
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 4
+            a2 = 4
+            addr_stack @t0, frame.l22
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a3 := t0
+            t0 = 8
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            invoke tex_codec.encode_bc1
+            mem64[stack + frame.l23] = r0
+            mem64[stack + frame.l24] = r1
+        // @loc tests/test_core.hydro:1317
+            t0 = mem64[stack + frame.l24]
+            if t0 ~= 0 then
+                goto .L90
+            end
+            t0 = mem64[stack + frame.l23]
+            if t0 == 8 then
+                goto .L89
+            end
+            .L90:
+        // @loc tests/test_core.hydro:1318
+            t0 = 821
+            r0 := t0
+            goto .ret
+            .L89:
+        // @loc tests/test_core.hydro:1320
+        // @loc tests/test_core.hydro:1321
+            addr_stack @t0, frame.l22
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 8
+            a2 = 4
+            a3 = 4
+            addr_stack @t0, frame.l25
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 64
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex_codec.decode_bc1
+            t0 := r0
+            if t0 ~= 0 then
+        // @loc tests/test_core.hydro:1322
+            t0 = 822
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1324
+            t0 = 0
+            mem64[stack + frame.l16] = t0
+        // @loc tests/test_core.hydro:1325
+            .L91:
+            t0 = mem64[stack + frame.l16]
+            if t0 >=u 16 then
+                goto .L92
+            end
+        // @loc tests/test_core.hydro:1326
+            t0 = mem64[stack + frame.l16]
+            if t0 <u 8 then
+        // @loc tests/test_core.hydro:1327
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 3
+            t0:32 := t0:32
+            t0:32 := t0:32
+            addr_stack @t1, frame.l25
+            t0 = mem8[t1 + t0]
+            if t0 ~= 255 then
+        // @loc tests/test_core.hydro:1328
+            t0 = 823
+            r0 := t0
+            goto .ret
+            end
+            else
+        // @loc tests/test_core.hydro:1331
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0:32 := t0:32
+            addr_stack @t1, frame.l25
+            t0 = mem8[t1 + t0]
+            if t0 ~= 0 then
+                goto .L94
+            end
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 1
+            t0:32 := t0:32
+            t0:32 := t0:32
+            addr_stack @t1, frame.l25
+            t0 = mem8[t1 + t0]
+            if t0 ~= 0 then
+                goto .L94
+            end
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 2
+            t0:32 := t0:32
+            t0:32 := t0:32
+            addr_stack @t1, frame.l25
+            t0 = mem8[t1 + t0]
+            if t0 ~= 0 then
+                goto .L94
+            end
+            t0 = mem64[stack + frame.l16]
+            t0 <<= 2
+            t0:32 := t0:32
+            t0 += 3
+            t0:32 := t0:32
+            t0:32 := t0:32
+            addr_stack @t1, frame.l25
+            t0 = mem8[t1 + t0]
+            if t0 == 0 then
+                goto .L93
+            end
+            .L94:
+        // @loc tests/test_core.hydro:1332
+            t0 = 824
+            r0 := t0
+            goto .ret
+            .L93:
+            end
+        // @loc tests/test_core.hydro:1335
+            t0 = mem64[stack + frame.l16]
+            t0 += 1
+            t0:32 := t0:32
+            mem64[stack + frame.l16] = t0
+            goto .L91
+            .L92:
+        // @loc tests/test_core.hydro:1339
+        // @loc tests/test_core.hydro:1340
+            addr_stack @t0, frame.l26
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 16
+            invoke smem.zero
+            t0 := r0
+            mem64[stack + frame.l27] = t0
+        // @loc tests/test_core.hydro:1341
+            addr_stack @t0, frame.l26
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            a0 := t0
+            a1 = 16
+            a2 = 4
+            a3 = 4
+            addr_stack @t0, frame.l25
+            mem64[stack + frame.e0] = t0
+            t0 = 0
+            t1 = mem64[stack + frame.e0]
+            t0 += t1
+            if_abi win64_x64
+                mov [rsp + 32], @t0
+            elseif_arch x86_64
+                mov r8, @t0
+            elseif_arch aarch64
+                mov x4, @t0
+            end
+            t0 = 64
+            if_abi win64_x64
+                mov [rsp + 40], @t0
+            elseif_arch x86_64
+                mov r9, @t0
+            elseif_arch aarch64
+                mov x5, @t0
+            end
+            invoke tex_codec.decode_bc7
+            t0 := r0
+            movi @t1, 18446744073709551615
+            if t0 ~= t1 then
+        // @loc tests/test_core.hydro:1342
+            t0 = 825
+            r0 := t0
+            goto .ret
+            end
+        // @loc tests/test_core.hydro:1345
             t0 = 0
             r0 := t0
         .ret:
@@ -4968,9 +10392,11 @@ end
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 // @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=6c3c1a018f5444943c9ed0e3e17e23e1da1fcb1cf7a7ea595dad00fd58edefc7
-// @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2754ee386c81f40456c72aa3aa016f14e74f662803c29ea4f205c6366d6c0f4e
+// @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=0936229834634012cfe0949e97e3976a03e6e1ef99e77540fecd0c17f1b2cd22
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=hydro path=test_core.hydro ver=1.0.0 blake3=e50af0cbca707477a647e75a56233dc072c14e5c844aadabc9c3a38638125050
+// @hydro-input kind=hydro path=test_core.hydro ver=1.0.0 blake3=b5ee3e24a80d2ee9f1bdfed02eb71a7b51fc29343c4c1a40df74ba804d836ad2
 // @hydro-input kind=asm path=tex/tex.asm ver=1.0.0 blake3=df1843e3f6e1094c48e780fbbc0a1a2ccec8365eebb4b1c59f535c8bea293312
+// @hydro-input kind=asm path=tex/tex_codec.asm ver=1.0.0 blake3=06b10b33b2e801ce9dbc029fcb03df20a0de1cae87d3d259d28f584d02f294f3
+// @hydro-input kind=asm path=tex/tex_mip.asm ver=1.0.0 blake3=f6d511a23459623adc02bd9be0b03e0e973eef347288ba8bd0da057fedfb2d7b
 // @hydro-provenance-end
